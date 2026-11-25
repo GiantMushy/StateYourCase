@@ -1,9 +1,10 @@
 // CSS versions of Unity's flat button sprites, shared by the 3D buttons (Button3D, CassettButton).
 // The sprites are single-colour rounded rectangles with circular corners as big as their 9-slice
 // border: "Square" 78 px, "Sharp" 40 px. Their outlines are 16 px rings, and the raised variants
-// ("Button Border Square/Sharp") add a 16 px lip below at 75% brightness. Drawn as CSS borders and
-// shadows they stay crisp and aligned on every screen size, unlike stacked 9-slice bitmaps whose
-// edges could drift a device pixel apart (a light line under the outline on some iPhones).
+// ("Button Border Square/Sharp") add a 16 px lip below at 75% brightness. Drawn as CSS borders
+// they stay crisp and aligned on every screen size, unlike stacked 9-slice bitmaps whose edges
+// could drift a device pixel apart (a light line under the outline on some iPhones).
+import type { CSSProperties } from 'react'
 import { linearAlpha } from './linearBlend'
 import { parseColor } from './sprites'
 
@@ -25,6 +26,24 @@ export const spriteUnit = (spritePpu: number, ppu: number) => 100 / (spritePpu *
 export const PRESS = { ms: 120, easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' }
 export const RELEASE = { ms: 180, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' }
 export const HOVER = { ms: 250, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' }
+
+/**
+ * The lip under a raised slab: the slab's outline one lip lower, as a ring drawn *underneath* the
+ * slab (place it first, offset down by the lip). Not a box-shadow: an outer shadow stops exactly
+ * at the slab's anti-aliased edge, and the two half-covered rows of pixels there let the
+ * background show through as a hairline seam between the border and the lip. This ring's bottom
+ * band reaches up under the slab's bottom border, so that edge always lies on solid colour, and
+ * its sides stay under the slab's border, hidden even behind a translucent (disabled) face.
+ * `u`: canvas units per sprite px; `radius`: the slab's corner radius in sprite px.
+ */
+export const lipRing = (u: number, radius: number, color: string): CSSProperties => ({
+  boxSizing: 'border-box',
+  border: `${RING * u}px solid ${color}`,
+  borderTop: 'none',
+  borderBottomWidth: (RING + LIP) * u,
+  borderRadius: `0 0 ${radius * u}px ${radius * u}px`,
+  pointerEvents: 'none',
+})
 
 /** Transform transition for a cap that is (or is not) pressed. */
 export const capTransition = (down: boolean) => {

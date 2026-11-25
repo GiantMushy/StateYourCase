@@ -73,8 +73,9 @@ in the code is a Unity canvas unit**. Copy Inspector numbers directly.
 - `Text` — TextMeshPro. `fontSize`, `auto=[min,max]`, `color`, `align` (TMP names: `Center`,
   `Left`, `TopLeft`, `MidlineLeft`…), `margin=[l,t,r,b]`, `cs` (characterSpacing), `ls`, `smallCaps`.
 - `Button3D` — the chunky "Button Default" animator button (press-down, disabled tint, hover 1.05).
-  Drawn with CSS borders/shadows from the sprites' geometry (`ui/slab.ts`), not 9-slice bitmaps;
-  only its cap moves (a transform). `CassettButton` (timer keys) is built the same way.
+  Drawn with CSS borders from the sprites' geometry (`ui/slab.ts`), not 9-slice bitmaps; the 3D
+  lip is a ring drawn underneath (`lipRing`), not a box-shadow, which leaves a hairline seam where
+  it meets the border. Only its cap moves (a transform). `CassettButton` (timer keys) is built the same way.
 - `TintButton` — Unity ColorTint button (brightness 0.96 hover / 0.78 pressed, 0.1s fade).
 - `useButton` — Unity Selectable pointer semantics (click on release inside; leaving cancels).
 - `useDragGesture` / `dropTargetAt` / `DragGhost` — card drag & drop with Unity thresholds.

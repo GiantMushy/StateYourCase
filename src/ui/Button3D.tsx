@@ -10,7 +10,7 @@
 // 0.05 s) that always plays in full before the click fires.
 import type { ReactNode } from 'react'
 import { Rect, STRETCH, type RectProps, type V2 } from './Rect'
-import { CORNER, HOVER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, spriteUnit } from './slab'
+import { CORNER, HOVER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, lipRing, spriteUnit } from './slab'
 import { Text, type TextProps } from './Text'
 import { useButton } from './useButton'
 
@@ -78,7 +78,18 @@ export function Button3D({
       scale={visual === 'highlighted' ? hoverScale : 1}
       style={{ cursor: disabled ? 'default' : 'pointer', transition: `transform ${HOVER.ms}ms ${HOVER.easing}`, ...style }}
     >
-      {/* Base: the sides, bottom and lip of the slab. */}
+      {/* Lip: under the base, one lip lower (see lipRing). */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: `calc(50% + ${LIP * baseUnit}px)`,
+          bottom: 0,
+          ...lipRing(baseUnit, R, cssColor(edgeColor, LIP_SHADE)),
+        }}
+      />
+      {/* Base: the sides and bottom of the slab. */}
       <div
         style={{
           position: 'absolute',
@@ -90,7 +101,6 @@ export function Button3D({
           border: `${RING * baseUnit}px solid ${edge}`,
           borderTop: 'none',
           borderRadius: `0 0 ${R * baseUnit}px ${R * baseUnit}px`,
-          boxShadow: `0 ${LIP * baseUnit}px 0 0 ${cssColor(edgeColor, LIP_SHADE)}`,
           pointerEvents: 'none',
         }}
       />

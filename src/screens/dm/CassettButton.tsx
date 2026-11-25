@@ -9,7 +9,7 @@
 // apart; the sink is a GPU transform with the same timing as the other 3D buttons.
 import type { ReactNode } from 'react'
 import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
-import { CORNER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, spriteUnit } from '../../ui/slab'
+import { CORNER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, lipRing, spriteUnit } from '../../ui/slab'
 import { useButton } from '../../ui/useButton'
 
 /** How far the cap sinks when pressed (Unity: frame from y 18.5 down to 0). */
@@ -42,6 +42,10 @@ export function CassettButton({ faceColor, iconHolder, icon, selected, disabled,
     <Rect {...rect} {...handlers} style={{ cursor: disabled ? 'default' : 'pointer', ...style }}>
       <div style={{ position: 'absolute', inset: 0, transform: `translateY(${down ? SINK : 0}px)`, transition: capTransition(down), willChange: 'transform' }}>
         <Rect a={STRETCH} pos={[0, 9.25]} size={[0, -18.51]}>
+          {/* Lip: under the frame, one lip lower (see lipRing). */}
+          {lip > 0 && (
+            <div style={{ position: 'absolute', left: 0, right: 0, top: lip, bottom: 0, ...lipRing(UNIT, CORNER.Sharp, cssColor(frame, LIP_SHADE)) }} />
+          )}
           <div
             style={{
               position: 'absolute',
@@ -54,7 +58,6 @@ export function CassettButton({ faceColor, iconHolder, icon, selected, disabled,
               borderRadius: CORNER.Sharp * UNIT,
               backgroundColor: face,
               backgroundClip: 'padding-box',
-              boxShadow: lip ? `0 ${lip}px 0 0 ${cssColor(frame, LIP_SHADE)}` : undefined,
               transition: 'background-color 0.25s ease-out',
             }}
           />
