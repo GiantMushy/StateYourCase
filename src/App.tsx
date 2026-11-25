@@ -5,6 +5,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { useGame } from './game/store'
 import type { Screen } from './game/types'
+import { Accusations } from './screens/Accusations'
 import { AssignGroups } from './screens/AssignGroups'
 import { AssignPositions } from './screens/AssignPositions'
 import { CorruptionDisplay } from './screens/CorruptionDisplay'
@@ -40,6 +41,7 @@ const SCREENS: Record<Screen, ComponentType> = {
   PlayerMutex,
   CorruptionDisplay,
   DMDisplay,
+  Accusations,
   Voting,
   Scoreboard,
 }

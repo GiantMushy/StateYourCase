@@ -15,7 +15,7 @@ import { Text } from '../../ui/Text'
 import { buttonTransition, useButton, type StateDurations } from '../../ui/useButton'
 import { TEXT_COLOR, TYPE_LABEL } from '../corruption/style'
 
-const CARD_W = 800
+export const CARD_W = 800
 /** Card height without description text; the description sits below the header. */
 const DESC_TOP = 158
 const DESC_PAD_BOTTOM = 40
@@ -48,7 +48,8 @@ const intensityOf = (points: number) => Math.max(0, Math.min(1, (points - POINTS
 const box = (x: number, y: number, w: number, h: number): RectProps => ({ a: [0, 1, 0, 1], pivot: [0, 1], pos: [x, -y], size: [w, h] })
 const hex = (c: string) => c.slice(0, 7)
 
-export function ObjectiveCard({ player, corruption }: { player: Player; corruption: Corruption }) {
+/** `readOnly`: shown for reference (the accusation check), its points toggle doesn't respond. */
+export function ObjectiveCard({ player, corruption, readOnly }: { player: Player; corruption: Corruption; readOnly?: boolean }) {
   const t = useT()
   const lang = useLang()
   const update = useGame((s) => s.update)
@@ -75,7 +76,7 @@ export function ObjectiveCard({ player, corruption }: { player: Player; corrupti
     else if (!completed && was.completed && !stolen) retract(checkRef.current, pillRef.current)
   }, [completed, stolen, k])
 
-  const { visual, handlers } = useButton({ onClick: () => update((g) => M.setCorruptionCompleted(g, player.id, !completed)), disabled: stolen })
+  const { visual, handlers } = useButton({ onClick: () => update((g) => M.setCorruptionCompleted(g, player.id, !completed)), disabled: stolen || readOnly })
   const down = visual === 'pressed'
   const capMove: CSSProperties = {
     position: 'absolute',
@@ -125,7 +126,7 @@ export function ObjectiveCard({ player, corruption }: { player: Player; corrupti
           </div>
 
           {/* Points toggle: a deck-style key with the points and a checkbox. */}
-          <Rect ref={pillRef} {...box(PILL.x, PILL.y, PILL.w, PILL.h)} {...handlers} style={{ cursor: stolen ? 'default' : 'pointer' }}>
+          <Rect ref={pillRef} {...box(PILL.x, PILL.y, PILL.w, PILL.h)} {...handlers} style={{ cursor: stolen || readOnly ? 'default' : 'pointer' }}>
             <div style={capMove}>
               <Img
                 a={STRETCH}
@@ -243,6 +244,19 @@ function slamStamp(stamp: HTMLElement | null, card: HTMLElement | null) {
   card?.animate(
     [{ transform: 'translateY(0)' }, { transform: 'translateY(0)', offset: 0.6 }, { transform: 'translateY(10px) scale(0.99)', offset: 0.75 }, { transform: 'translateY(0)' }],
     { duration: 420, easing: 'ease-out' },
+  )
+}
+
+/** The accusation check's card for a player without a secret objective: a dashed slot like the one below. */
+export function NoObjectiveCard({ name }: { name: string }) {
+  const t = useT()
+  return (
+    <Rect flow size={[CARD_W, 220]}>
+      <div style={{ position: 'absolute', inset: 0, border: '6px dashed #282828', borderRadius: 34, background: 'rgba(66, 66, 66, 0.06)' }} />
+      <Text auto={[44, 60]} color="#282828FF" margin={[50, 0, 50, 0]}>
+        {t('No_objective', name)}
+      </Text>
+    </Rect>
   )
 }
 

@@ -72,6 +72,15 @@ const CODE_STRINGS = {
   Score_tie_wins: { en: '{0} Win!', is: '{0} vinna!' },
   And: { en: '&', is: 'og' },
   Next_round: { en: 'Next Round', is: 'Næsta umferð' },
+  // End of the debate: objectives check, then the objections (accusations) screen.
+  Objectives_check: {
+    en: 'Have you marked every secret objective that was completed?',
+    is: 'Er búið að merkja við öll leyniverkefni sem tókust?',
+  },
+  Not_yet: { en: 'Not yet', is: 'Ekki enn' },
+  Yes: { en: 'Yes', is: 'Já' },
+  Objections_title: { en: 'Any objections?', is: 'Einhver mótmæli?' },
+  No_objective: { en: '{0} has no secret objective', is: '{0} er ekki með leyniverkefni' },
   // Transition title cards (Unity: English only).
   Transition_round: { en: 'Round {0}', is: 'Umferð {0}' },
   Transition_new_game: { en: 'Starting New Game!', is: 'Nýr leikur hefst!' },

@@ -79,6 +79,8 @@ interface Store {
   votingGroupOrder: number[]
   votingGroupIndex: number
   isDMMetricVoting: boolean
+  /** Every group has debated this round: the DM screen reopens finished (back from Accusations). */
+  debateDone: boolean
   transition: Transition | null
 
   setScreen: (s: Screen, kind?: NavKind) => void
@@ -107,6 +109,8 @@ interface Store {
   exitMutex: () => void
   startCorruptionSequence: () => void
   advanceCorruptionSequence: () => void
+  /** The DM ends the debate: on to the objections (Accusations), before voting. */
+  finishDebate: () => void
   startVotingSequence: () => void
   submitGroupBallot: (rankedGroupIds: number[]) => void
   submitMetricBallot: (slotGroupIds: number[]) => void
@@ -180,6 +184,7 @@ export const useGame = create<Store>()(
       votingGroupOrder: [],
       votingGroupIndex: 0,
       isDMMetricVoting: false,
+      debateDone: false,
       transition: null,
 
       setScreen: (screen, kind = 'forward') =>
@@ -286,6 +291,7 @@ export const useGame = create<Store>()(
         set((s) => {
           s.corruptionOrder = order
           s.corruptionIndex = 0
+          s.debateDone = false
         })
         if (order.length) get().startMutex(g.players[order[0]].name, 'I am ', 'CorruptionDisplay')
         else get().startMutex(dmPlayer().name, 'I am ', 'DMDisplay')
@@ -296,6 +302,11 @@ export const useGame = create<Store>()(
         if (corruptionIndex < corruptionOrder.length)
           get().startMutex(game.players[corruptionOrder[corruptionIndex]].name, 'I am ', 'CorruptionDisplay')
         else get().startMutex(dmPlayer().name, 'I am ', 'DMDisplay')
+      },
+
+      finishDebate: () => {
+        set((s) => void (s.debateDone = true))
+        get().setScreen('Accusations')
       },
 
       startVotingSequence: () => {

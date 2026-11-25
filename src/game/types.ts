@@ -15,6 +15,7 @@ export type Screen =
   | 'PlayerMutex'
   | 'CorruptionDisplay'
   | 'DMDisplay'
+  | 'Accusations'
   | 'Voting'
   | 'Scoreboard'
 

@@ -85,6 +85,10 @@ Toto · See also row 62
 
 #### Row 91 · P0 Feature · Separate Accusation screen after the DM screen
 Toto · No description in the sheet
+- **Status: built on `Toto_Workspace`, not yet tested.**
+- **Answers:** keep the DM screen's Accusation tab; no time limit; before voting.
+- **What was done:** After the last group's debate, the DM screen's Next asks "Have you marked every secret objective that was completed?" (Not yet / Yes; skipped when nobody has one). Yes opens a new "Any objections?" screen with the accusation panel; Next there starts the voting, and its back arrow returns to the finished DM screen. With Secret Objectives off, Next goes straight to voting.
+- **Also:** judging an accusation (on this screen and the DM screen's tab) now opens a popup with the accused's secret objective card, Correct / Incorrect and the points at stake, so the DM can check the guess.
 - **Wanted:** Today, accusations are a tab inside the DM's Debate Time screen. The request is a dedicated accusation step after the debates end and before voting.
 - **UX questions:**
   - Should the Accusation tab be removed from the DM screen, or can players still accuse during the debate?

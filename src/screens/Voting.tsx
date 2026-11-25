@@ -17,7 +17,7 @@ import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
 import { ScriptLabel } from '../ui/ScriptLabel'
 import { Screen } from '../ui/Screen'
-import { useStage } from '../ui/Stage'
+import { EDGE_MARGIN, useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { useButton } from '../ui/useButton'
 import { clickCard, createBallot, isComplete, placeInSlot, returnToGrid, slotOf, type Ballot, type Card } from './voting/ballot'
@@ -44,8 +44,6 @@ const DISPLACED_TINT = '#D1D1D1FF'
 const HIGHLIGHTED = 0xf5 / 255
 const PRESSED = 0xc8 / 255
 
-/** Clearance kept from the screen's edges (as PackSelection's). */
-const EDGE_MARGIN = 60
 /** Unity's centre for the DM's metric labels, and the least space between a label and its slot. */
 const LABEL_X = -266
 const LABEL_GAP = 30

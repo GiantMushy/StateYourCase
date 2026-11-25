@@ -3,7 +3,8 @@
 // the loaded tape), the turn-order tape rack and a three-panel objective area
 // (Accusation | Active | Inactive) switched by icon tabs.
 // Ending a turn (Stop, or the timer reaching 0) ejects the tape and drops in the next group's;
-// after the last group the deck is left empty and locked, and Next proceeds to voting.
+// after the last group the deck is left empty and locked, and Next leads on to the objections
+// (Accusations), once the DM confirms every completed objective is marked, then voting.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CONFIG } from '../game/config'
 import * as M from '../game/model'
@@ -12,6 +13,7 @@ import type { Corruption, CorruptionType, Player } from '../game/types'
 import { useLang, useT } from '../i18n'
 import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic, lerp, tween } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
@@ -56,17 +58,19 @@ export function DMDisplay() {
   const lang = useLang()
   const game = useGame((s) => s.game)
   const startVotingSequence = useGame((s) => s.startVotingSequence)
+  const finishDebate = useGame((s) => s.finishDebate)
   const secretObjectives = useGame((s) => s.settings.secretObjectives)
 
-  // OnEnable snapshot: group turn order by id.
+  // OnEnable snapshot: group turn order by id. Back from the objections, every group has spoken.
   const [groups] = useState(() => M.groupList(useGame.getState().game))
-  const [groupIndex, setGroupIndex] = useState(0)
+  const [debateDone] = useState(() => useGame.getState().debateDone)
+  const [groupIndex, setGroupIndex] = useState(() => (debateDone ? groups.length : 0))
   const [tab, setTab] = useState<ObjectiveTab>('Active')
   const trackX = useSettle(TRACK_OFFSET[tab], TRACK_SPEED)
 
   // ---------------------------------------------------------------- timer + group turns
 
-  const [timerState, setTimerState] = useState<TimerState>('Stopped')
+  const [timerState, setTimerState] = useState<TimerState>(debateDone ? 'AllGroupsDone' : 'Stopped')
   const [time, setTime] = useState(() => formatTime(CONFIG.timerDuration))
   const remaining = useRef<number>(CONFIG.timerDuration)
   const showTime = (seconds: number) => {
@@ -166,6 +170,22 @@ export function DMDisplay() {
     corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId
   const active = entries.filter(isActive)
   const inactive = entries.filter((e) => !isActive(e))
+
+  // ---------------------------------------------------------------- end of the debate
+
+  // Next: with secret objectives in play, the DM confirms they're all marked, then takes the
+  // objections (Accusations) before the voting. With Secret Objectives off, straight to voting.
+  const [checking, setChecking] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const onNext = () => {
+    if (!secretObjectives) startVotingSequence()
+    else if (entries.length) setChecking(true)
+    else finishDebate()
+  }
+  // After the dialog has closed (committed), so the leaving screen's snapshot doesn't carry it.
+  useEffect(() => {
+    if (finishing) finishDebate()
+  }, [finishing, finishDebate])
 
   // ---------------------------------------------------------------- render
 
@@ -325,7 +345,19 @@ export function DMDisplay() {
         </div>
       </div>
 
-      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, -750]} size={[750, 200]} label={t('Next')} onClick={startVotingSequence} />}
+      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, -750]} size={[750, 200]} label={t('Next')} onClick={onNext} />}
+      {checking && (
+        <ConfirmDialog
+          message={t('Objectives_check')}
+          cancelLabel={t('Not_yet')}
+          confirmLabel={t('Yes')}
+          onCancel={() => setChecking(false)}
+          onConfirm={() => {
+            setChecking(false)
+            setFinishing(true)
+          }}
+        />
+      )}
     </Screen>
   )
 }

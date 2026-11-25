@@ -1,26 +1,30 @@
-// Accusation sub-panel of the DM screen (Unity AccusationController). Three steps: pick the
-// accusing player → pick the accused (only they stay red) → resolve with Correct/Incorrect.
-// Clicking the accuser again cancels; clicking the target again deselects it. Each player
-// may accuse once per round (Player.hasAccused disables their button).
+// Accusation sub-panel of the DM screen (Unity AccusationController), also the body of the
+// Accusations screen. Steps: pick the accusing player → pick the accused (only they stay red) →
+// a popup shows the accused's secret objective so the DM can judge the guess, Correct/Incorrect
+// (Unity: two buttons under the list, judged from memory). Clicking the accuser again cancels;
+// the popup's ✕ (or a tap beside it) goes back to choosing the accused. Each player may accuse
+// once per round (Player.hasAccused disables their button).
 // Choosing the accuser swings their gavel; a correct call has the finger poke the accused's
 // name before the points are taken; a wrong call shakes the accuser's name as it fades out.
 import { useEffect, useRef, useState } from 'react'
+import { CONFIG } from '../../game/config'
 import * as M from '../../game/model'
 import { useGame } from '../../game/store'
+import type { Player } from '../../game/types'
 import { useT } from '../../i18n'
+import { Popup, PopupButtons, PopupText, usePopupWidth } from '../../ui/Popup'
 import { Rect, type RectProps } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
-import { AcceptButton } from './AcceptButton'
+import { CARD_W, NoObjectiveCard, ObjectiveCard } from './ObjectiveCard'
 import { PlayerAccButton, POKE_MS } from './PlayerAccButton'
 
 /** The scene has eight player buttons (Player1 → Player8); extra players are not listed. */
 const MAX_BUTTONS = 8
-/** CanvasGroup alpha on Correct when the target has no corruption (can only be incorrect). */
-const CORRECT_DISABLED_ALPHA = 0.55
 
 type Step = { kind: 'Default' } | { kind: 'PlayerSelected'; accuser: number } | { kind: 'TargetSelected'; accuser: number; target: number }
 
-export function AccusationPanel(rect: RectProps) {
+/** `showTitle`: false where the screen's own header already names it (the Accusations screen). */
+export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { showTitle?: boolean }) {
   const t = useT()
   const game = useGame((s) => s.game)
   const update = useGame((s) => s.update)
@@ -72,18 +76,15 @@ export function AccusationPanel(rect: RectProps) {
         ? t('AccuserSelected', name(step.accuser))
         : t('TargetSelected', name(step.accuser), name(step.target))
 
-  // Accept buttons are hidden with a CanvasGroup (alpha 0, no raycasts) so they keep their
-  // layout slot. Correct needs a target that actually has a corruption.
-  const accepting = step.kind === 'TargetSelected' && !poking
-  const targetHasCorruption = accepting && (game.players[step.target]?.corruptionId ?? -1) >= 0
-
   return (
     <Rect {...rect}>
       {/* VerticalLayoutGroup: spacing 15, upper centre. */}
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 15 }}>
-        <Text flow size={[750, 120]} fontSize={130} color="#3F3F3FFF">
-          {t('Accusation!')}
-        </Text>
+        {showTitle && (
+          <Text flow size={[750, 120]} fontSize={130} color="#3F3F3FFF">
+            {t('Accusation!')}
+          </Text>
+        )}
         <Text flow size={[750, 261.1]} fontSize={53} color="#3F3F3FFF" ls={-15}>
           {description}
         </Text>
@@ -115,35 +116,68 @@ export function AccusationPanel(rect: RectProps) {
             />
           )
         })}
-
-        <Rect flow size={[700, 100]}>
-          <AcceptButton
-            a={[0, 1, 0, 1]}
-            pos={[175, -70]}
-            size={[330, 140]}
-            label={t('Correct')}
-            faceColor="#60FB8DFF"
-            margin={[-0.708, 0, 2.139, 0]}
-            disabled={!accepting || !targetHasCorruption}
-            onClick={() => resolve(true)}
-            style={{
-              opacity: accepting ? (targetHasCorruption ? 1 : CORRECT_DISABLED_ALPHA) : 0,
-              pointerEvents: accepting ? 'auto' : 'none',
-            }}
-          />
-          <AcceptButton
-            a={[0, 1, 0, 1]}
-            pos={[525, -70]}
-            size={[330, 140]}
-            label={t('Incorrect')}
-            faceColor="#F26B6BFF"
-            margin={[1.45, 0, 2.139, 0]}
-            disabled={!accepting}
-            onClick={() => resolve(false)}
-            style={{ opacity: accepting ? 1 : 0, pointerEvents: accepting ? 'auto' : 'none' }}
-          />
-        </Rect>
       </div>
+
+      {step.kind === 'TargetSelected' && !poking && (
+        <AccusationCheck
+          accuser={game.players[step.accuser]}
+          target={game.players[step.target]}
+          onCancel={() => setStep({ kind: 'PlayerSelected', accuser: step.accuser })}
+          onResolve={resolve}
+        />
+      )}
     </Rect>
+  )
+}
+
+/**
+ * The DM's check: who accuses whom, the accused's secret objective (the same card as on the DM
+ * screen, read-only) and what each answer is worth. Correct needs an objective to have guessed.
+ */
+function AccusationCheck({ accuser, target, onCancel, onResolve }: {
+  accuser: Player
+  target: Player
+  onCancel: () => void
+  onResolve: (correct: boolean) => void
+}) {
+  const t = useT()
+  const corruption = useGame((s) => M.corruptionOf(s.game, target.id))
+  const { inner } = usePopupWidth()
+  // The card is laid out 800 wide; a narrower popup shows it smaller (zoom keeps its layout).
+  const zoom = Math.min(1, inner / CARD_W)
+  // A second line under the label: who gains or loses how much.
+  const label = { auto: [60, 100] as const, margin: [30, 0, 30, 46] as const }
+  const stakes = (text: string) => (
+    <Text a={[0, 0.5, 1, 0.5]} pos={[0, -40]} size={[0, 42]} fontSize={42} color="#414141FF">
+      {text}
+    </Text>
+  )
+
+  return (
+    <Popup closable onCancel={onCancel}>
+      <PopupText fontSize={62}>{t('TargetSelected', accuser.name, target.name)}</PopupText>
+      <div style={{ zoom }}>
+        {corruption ? <ObjectiveCard player={target} corruption={corruption} readOnly /> : <NoObjectiveCard name={target.name} />}
+      </div>
+      <PopupButtons
+        buttons={[
+          {
+            label: t('Correct'),
+            faceColor: '#60FB8DFF',
+            disabled: !corruption,
+            text: corruption ? label : undefined,
+            textExtra: corruption && stakes(`${accuser.name} +${corruption.points}`),
+            onClick: () => onResolve(true),
+          },
+          {
+            label: t('Incorrect'),
+            faceColor: '#F26B6BFF',
+            text: label,
+            textExtra: stakes(`${accuser.name} −${CONFIG.incorrectPenalty}`),
+            onClick: () => onResolve(false),
+          },
+        ]}
+      />
+    </Popup>
   )
 }

@@ -53,7 +53,8 @@ export function ScriptLabel({ text, pos, maxWidth, fontSize = DEFAULT_SIZE, onMe
   // geometricPrecision: glyph advances don't snap to pixels, so the measured length doesn't depend on the scale.
   const letters = { fontFamily: FONT, fontSize, textAnchor: 'middle', textRendering: 'geometricPrecision', strokeWidth: 2 * outline, strokeLinejoin: 'round' } as const
   return (
-    <Rect pos={pos} size={[maxWidth, height]}>
+    // Lettering only: taps go through to whatever is underneath.
+    <Rect pos={pos} size={[maxWidth, height]} style={{ pointerEvents: 'none' }}>
       <svg viewBox={`${-maxWidth / 2} ${-height / 2} ${maxWidth} ${height}`} width="100%" height="100%" overflow="visible" style={{ display: 'block' }}>
         <g transform={`scale(${fit})`}>
           <text {...letters} x={lipX} y={BASELINE * fontSize + lipY} fill="#282828" stroke="#282828">

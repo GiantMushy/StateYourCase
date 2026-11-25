@@ -21,19 +21,24 @@ export function pressBackArrow() {
   return !!top
 }
 
-/**
- * The top-left arrow used on every screen. Top-anchored in its parent: the screen, or the
- * top of a scroll view's content so it scrolls with the title.
- */
-export function BackButton({ onClick }: { onClick: () => void }) {
-  const handler = useRef(onClick)
+/** Answers Android's Back while mounted (the newest handler wins): back arrows, open dialogs. */
+export function useBackHandler(onBack: () => void) {
+  const handler = useRef(onBack)
   useLayoutEffect(() => {
-    handler.current = onClick
+    handler.current = onBack
   })
   useEffect(() => {
     mounted.push(handler)
     return () => void mounted.splice(mounted.indexOf(handler), 1)
   }, [])
+}
+
+/**
+ * The top-left arrow used on every screen. Top-anchored in its parent: the screen, or the
+ * top of a scroll view's content so it scrolls with the title.
+ */
+export function BackButton({ onClick }: { onClick: () => void }) {
+  useBackHandler(onClick)
   return (
     <TintButton a={[0.5, 1, 0.5, 1]} pos={[-375, -BACK_BUTTON_TOP]} size={[512, 532]} scale={0.2} image={{ sprite: 'back_0' }} onClick={onClick} />
   )

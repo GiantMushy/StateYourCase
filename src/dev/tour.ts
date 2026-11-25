@@ -17,6 +17,7 @@ const STEPS: { name: string; query: string; menu?: boolean }[] = [
   { name: 'corruption', query: 'screen=CorruptionDisplay' },
   { name: 'debate', query: 'screen=DMDisplay' },
   { name: 'debate-wide', query: 'screen=DMDisplay&wide=1' },
+  { name: 'objections', query: 'screen=Accusations' },
   { name: 'voting', query: 'screen=Voting&groups=4' },
   { name: 'scoreboard', query: 'screen=Scoreboard&round=2' },
   { name: 'metrics-is', query: 'screen=MetricSelection&lang=is' },

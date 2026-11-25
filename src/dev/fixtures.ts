@@ -3,6 +3,7 @@
 //   /?screen=DMDisplay            two groups (Unity capture setup)
 //   /?screen=Voting&groups=4      four groups, group-voting phase
 //   /?screen=Scoreboard&round=2   round 2 with committed old scores
+//   /?screen=Accusations          the objections after the debate
 //   /?lang=is                     Icelandic
 //   &wide=1                       widest names allowed (Bjarki and Group 1 → 12 × 'W')
 //   &native=1                     native-app layout (safe area, keyboard pan; see platform.ts)
@@ -74,6 +75,8 @@ export function applyDevFixture() {
     s.votingGroupIndex = 0
     s.isDMMetricVoting = params.get('dmvote') === '1' || groupCount <= 2
     s.mutex = { name: params.get('mutex') ?? 'Anna', prefix: params.get('mutex')?.startsWith('Group') ? 'We are ' : 'I am ', next: 'TopicSelection' }
+    // The objections come after the debate: back from them, the DM screen is finished.
+    s.debateDone = screen === 'Accusations'
     s.screen = screen
     s.screenVisit++
   })

@@ -77,6 +77,10 @@ async function playRound(page: Page) {
     await page.waitForTimeout(1200) // tape swap
   }
   await tap(page, 'Next')
+  // Every completed objective marked? Then the objections, with nobody objecting.
+  if (await page.getByText(/secret objective/).isVisible()) await tap(page, 'Yes', 'first')
+  await waitScreen(page, 'Accusations')
+  await tap(page, 'Next')
 
   // Two groups → straight to the DM's metric vote.
   await waitScreen(page, 'PlayerMutex')

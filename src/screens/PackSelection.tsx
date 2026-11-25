@@ -11,7 +11,7 @@ import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
-import { useStage } from '../ui/Stage'
+import { EDGE_MARGIN, useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 
 interface PackCard {
@@ -61,9 +61,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const lerp2 = (a: V2, b: V2, t: number): V2 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]
 
 // Wide windows (iPad): the neighbours move out into the side bands, up to fully beside the front
-// card, keeping this margin from the window edge. Phones keep the Unity slots.
+// card, keeping EDGE_MARGIN from the window edge. Phones keep the Unity slots.
 const CARD_W = 850
-const WIDE_EDGE_MARGIN = 60
 const WIDE_GAP = 40
 const WIDE_MAX_X = CARD_W / 2 + (CARD_W * SLOT.next.scale) / 2 + WIDE_GAP
 
@@ -197,7 +196,7 @@ export function PackSelection() {
   // bands; phones keep the Unity slots.
   const { width, viewWidth } = useStage()
   const wide = Math.min(1, Math.max(0, (viewWidth - width) / 200))
-  const room = viewWidth / 2 - WIDE_EDGE_MARGIN
+  const room = viewWidth / 2 - EDGE_MARGIN
   const wideNear = Math.max(UNITY_SLOT_X.nearX, Math.min(WIDE_MAX_X, room - (CARD_W * SLOT.next.scale) / 2))
   const wideFar = Math.max(wideNear, room - (CARD_W * SLOT.offScale) / 2)
   const slotX: SlotX = {

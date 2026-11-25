@@ -78,11 +78,17 @@ in the code is a Unity canvas unit**. Copy Inspector numbers directly.
   it meets the border. Only its cap moves (a transform). `CassettButton` (timer keys) is built the same way.
 - `ScriptLabel` — a word in the script lettering of Unity's word art (Oleo Script Bold, white face,
   dark outline, 3D lip), for words that only existed as English art. Shrinks to `maxWidth`.
+- `Popup` — a card over the screen (dims it, blocks taps; Android Back cancels; `closable` adds ✕
+  and tap-outside), with `PopupText` / `PopupButtons`; `ConfirmDialog` is a yes/no one. Popups render
+  through `ScreenPopup` into the screen's last child, so they can be declared anywhere in a screen
+  (e.g. inside a scroll view) and still cover it.
 - `TintButton` — Unity ColorTint button (brightness 0.96 hover / 0.78 pressed, 0.1s fade).
 - `useButton` — Unity Selectable pointer semantics (click on release inside; leaving cancels).
 - `useDragGesture` / `dropTargetAt` / `DragGhost` — card drag & drop with Unity thresholds.
 - `anim.ts` — `useFrame`, `lerpStep` (Unity `Lerp(a,b,dt*speed)`), easing, `tween`.
-- `BackButton`, `Screen`.
+- `BackButton` (`useBackHandler` lets anything else answer Android's Back), `Screen`.
+- `EDGE_MARGIN` (`ui/Stage.tsx`): the 60 units that layouts adapting to the screen width keep from
+  its left and right edges.
 
 Images are drawn as leaf layers *behind* their GameObject's children, matching Unity draw order.
 Later siblings draw on top.
@@ -208,11 +214,24 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   and a tied game names every winner (Unity crowned only the first of them). Its captions and
   button, and the round/new-game title cards, are translated (Unity: English only).
 - A one-player group's voting hand-off says "I am" (Unity: always "We are").
+- The debate ends with the objections (not in Unity): the DM screen's Next first asks whether every
+  completed secret objective is marked (when any are in play), then opens `Accusations` ("Any
+  objections?": the Accusation panel, no time limit) before voting. Its back arrow reopens the DM
+  screen finished (`debateDone`). The DM screen keeps its Accusation tab. With Secret Objectives
+  off, Next goes straight to voting as in Unity.
+- Judging an accusation (both places): once the accused is picked, a popup shows their secret
+  objective (the DM screen's card, read-only, or "has no secret objective") with Correct /
+  Incorrect and what each is worth (Unity: two buttons under the list, judged from memory).
 - Metric Selection flanks both slots with the same stars (`metric/SlotStar.tsx`, drawn like the
   digit art); Unity's "1" and "2" read as a ranking, but both metrics score alike. Voting keeps its
   1/2/3, which are ranks.
 - Menu row labels shrink (down to 60) to end where their underline does, so long ones like
   Icelandic "Leiðbeiningar" stay on screen (Unity let them run on to the panel's off-screen edge).
+- `Corruptions.csv` objectives 44 and 45 escaped quotes as `\""` (Unity's parser, like ours, then
+  cut the text and shifted the row's other columns); they use `""` here.
+- Background seat diagrams never stretch: each spins with its scale (as Unity's Rotate turns the
+  object itself, so a non-uniform scale doesn't shear as it turns), Sweden's 0.6 × 0.7 squash is an
+  even 0.65, and Latvia and Romania (left in other countries' boxes in Unity) fit inside them.
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),
   so the canvas is a little shorter than the screen. Android's Back button closes the menu, else
   presses the screen's back arrow; screens without one ignore it, and the title screen leaves the

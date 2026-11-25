@@ -36,7 +36,8 @@ const BIG: Seat[] = [
   { sprite: 'German Seats', pos: [-2000, 0], size: [449, 448], scale: 2, rot: 40, clockwise: true, speed: 5 },
   { sprite: 'UK Seats', pos: [-1414, 1414], size: [165, 250], scale: 2, rot: 40, clockwise: true, speed: 5 },
   { sprite: 'Hungary', pos: [1414, 1414], size: [637, 942], scale: 0.7, rot: 40, clockwise: true, speed: 5 },
-  { sprite: 'Sweden', pos: [1414, -1414], size: [1116, 614], scale: [0.6, 0.7], rot: 40, clockwise: true, speed: 5 },
+  // Unity squashed this one (0.6 × 0.7); an even scale of about the same size keeps its seats round.
+  { sprite: 'Sweden', pos: [1414, -1414], size: [1116, 614], scale: 0.65, rot: 40, clockwise: true, speed: 5 },
   { sprite: 'EU', pos: [-1414, -1414], size: [972, 806], scale: 0.6, rot: 40, clockwise: true, speed: 5 },
   { sprite: 'France', pos: [0, 2000], size: [976, 689], scale: 0.7, rot: 40, clockwise: true, speed: 5 },
   { sprite: 'Greece', pos: [2000, 0], size: [873, 600], scale: 0.7, rot: 40, clockwise: true, speed: 5 },
@@ -49,17 +50,29 @@ const spin = (clockwise: boolean, speed: number): CSSProperties => ({
   animation: `spin ${360 / speed}s linear infinite${clockwise ? '' : ' reverse'}`,
 })
 
+/**
+ * Unity's Rotate spins a seat's own transform, so its scale turns with it (T·R·S): the scale goes
+ * inside the spinning layer. Outside it, a non-uniform scale (Sweden's 0.6 × 0.7) would stay fixed
+ * while the image turned under it, warping the seats as they spin.
+ */
 function Ring({ pos, seats }: { pos: V2; seats: Seat[] }) {
   return (
     <Rect pos={pos} size={[100, 100]}>
       <div style={spin(true, 2)}>
-        {seats.map((s, i) => (
-          <Rect key={i} pos={s.pos} size={s.size} scale={s.scale} rot={s.rot}>
-            <div style={spin(s.clockwise, s.speed)}>
-              <Img sprite={s.sprite} color={SEAT_COLOR} />
-            </div>
-          </Rect>
-        ))}
+        {seats.map((s, i) => {
+          const [sx, sy] = typeof s.scale === 'number' ? [s.scale, s.scale] : s.scale
+          return (
+            <Rect key={i} pos={s.pos} size={s.size} rot={s.rot}>
+              <div style={spin(s.clockwise, s.speed)}>
+                <div style={{ position: 'absolute', inset: 0, transform: `scale(${sx}, ${sy})` }}>
+                  {/* preserve: Latvia's and Romania's boxes are other countries' (Unity swapped the
+                      sprites without resizing), so they fit inside them instead of stretching. */}
+                  <Img sprite={s.sprite} color={SEAT_COLOR} preserve />
+                </div>
+              </div>
+            </Rect>
+          )
+        })}
       </div>
     </Rect>
   )

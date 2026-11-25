@@ -27,6 +27,8 @@ const PHONE_ASPECT = PHONE_VIEW.width / PHONE_VIEW.height
 const PHONE_SCALE = Math.sqrt((PHONE_VIEW.width * PHONE_VIEW.height) / (REF_W * REF_H))
 /** Canvas size of the reference phone (≈979×2118 units); a pillarboxed canvas is at least this tall. */
 export const PHONE_CANVAS = { width: PHONE_VIEW.width / PHONE_SCALE, height: PHONE_VIEW.height / PHONE_SCALE }
+/** Clearance (units) that layouts which adapt to the screen width keep from its left and right edges. */
+export const EDGE_MARGIN = 60
 
 /** Centre y of the standard bottom button (Next / Start / I'm done), from the canvas centre. */
 const BOTTOM_BUTTON_Y = -750
