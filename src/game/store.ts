@@ -15,6 +15,10 @@ export interface MutexInfo {
   next: Screen
 }
 
+/** A group's hand-off says "We are" for a team, "I am" for a one-player group (Unity: always "We are"). */
+const groupPrefix = (g: M.GameData, groupId: number): MutexInfo['prefix'] =>
+  M.playersInGroup(g, groupId).length > 1 ? 'We are ' : 'I am '
+
 /** Persisted Assign Groups layout (the Unity controller kept its built hierarchy between visits). */
 export interface GroupsLayout {
   dmPlayerId: number
@@ -304,7 +308,7 @@ export const useGame = create<Store>()(
         // Two teams would only vote for each other, so skip straight to the DM's vote
         // (or, with Metrics off, to the scoreboard: there is no vote left to cast).
         if (groups.length <= 2) return get().settings.metrics ? startDMMetricVote() : get().setScreen('Scoreboard')
-        get().startMutex(groups[0].name, 'We are ', 'Voting')
+        get().startMutex(groups[0].name, groupPrefix(get().game, groups[0].id), 'Voting')
       },
 
       /** VotingController.Next in group mode, then GameManager.AdvanceVotingSequence. */
@@ -315,7 +319,8 @@ export const useGame = create<Store>()(
         })
         const { votingGroupIndex, votingGroupOrder, game } = get()
         if (votingGroupIndex < votingGroupOrder.length) {
-          get().startMutex(game.groups[votingGroupOrder[votingGroupIndex]].name, 'We are ', 'Voting')
+          const groupId = votingGroupOrder[votingGroupIndex]
+          get().startMutex(game.groups[groupId].name, groupPrefix(game, groupId), 'Voting')
         } else {
           set((s) => M.finalizeGroupVoting(s.game))
           if (get().settings.metrics) startDMMetricVote()

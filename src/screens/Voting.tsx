@@ -17,6 +17,7 @@ import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
 import { ScriptLabel } from '../ui/ScriptLabel'
 import { Screen } from '../ui/Screen'
+import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { useButton } from '../ui/useButton'
 import { clickCard, createBallot, isComplete, placeInSlot, returnToGrid, slotOf, type Ballot, type Card } from './voting/ballot'
@@ -43,15 +44,40 @@ const DISPLACED_TINT = '#D1D1D1FF'
 const HIGHLIGHTED = 0xf5 / 255
 const PRESSED = 0xc8 / 255
 
+/** Clearance kept from the screen's edges (as PackSelection's). */
+const EDGE_MARGIN = 60
+/** Unity's centre for the DM's metric labels, and the least space between a label and its slot. */
+const LABEL_X = -266
+const LABEL_GAP = 30
+const SLOT_HALF_WIDTH = (CARD_SIZE[0] * CARD_SCALE) / 2
+
+/**
+ * The DM's label + slot rows on a canvas `width` wide, for labels up to `labelWidth` wide at full
+ * size. They keep Unity's places while the label clears the left margin. A longer label (or a
+ * narrower screen) moves both rows right, just far enough and never past the right margin; if
+ * the label still doesn't fit, it is centred in all the room between the margin and its slot and
+ * shrinks to that.
+ */
+function metricRows(width: number, labelWidth: number) {
+  const left = -width / 2 + EDGE_MARGIN
+  const room = Math.max(0, width / 2 - EDGE_MARGIN - (SLOT_POS[0][0] + SLOT_HALF_WIDTH))
+  const shift = Math.min(room, Math.max(0, left - (LABEL_X - labelWidth / 2)))
+  const right = SLOT_POS[0][0] - SLOT_HALF_WIDTH + shift - LABEL_GAP
+  const x = LABEL_X + shift
+  const maxWidth = Math.max(0, right - left)
+  const fits = x - labelWidth / 2 >= left && x + labelWidth / 2 <= right
+  return { shift, x: fits ? x : (left + right) / 2, maxWidth }
+}
+
 /**
  * Metric name beside a DM slot, in the lettering of Unity's English-only word art ("Comedy",
  * "Creative", …), so it follows the language. Unity squeezed whichever word was chosen into a
- * fixed per-slot box (stretching it); here every word has the same letter size, shrinking only
- * if it would reach the slot.
+ * fixed per-slot box (stretching it); here every word has the same letter size unless it has to
+ * shrink to fit (see `metricRows`).
  */
-function MetricLabel({ metric, y }: { metric: Metric; y: number }) {
+function MetricLabel({ metric, x, y, maxWidth, onMeasure }: { metric: Metric; x: number; y: number; maxWidth: number; onMeasure: (w: number) => void }) {
   const t = useT()
-  return <ScriptLabel text={t(METRIC_NAMES[metric])} pos={[-266, y]} maxWidth={400} />
+  return <ScriptLabel text={t(METRIC_NAMES[metric])} pos={[x, y]} maxWidth={maxWidth} onMeasure={onMeasure} />
 }
 
 /** Card visuals: background (the ColorTint target), caption, then the border on top. */
@@ -174,6 +200,12 @@ export function Voting() {
   }
 
   const metrics = game.selectedMetrics
+  // The DM's rows make room for the wider of the two metric names (full-size widths, measured).
+  const { width } = useStage()
+  const [labelWidths, setLabelWidths] = useState([0, 0])
+  const measured = (i: number) => (w: number) => setLabelWidths((ws) => (ws[i] === w ? ws : ws.map((v, j) => (j === i ? w : v))))
+  const rows = metricRows(width, Math.max(...labelWidths))
+  const slotPos = (i: number): V2 => [SLOT_POS[i][0] + (isDM ? rows.shift : 0), SLOT_POS[i][1]]
   const hoveredSlot = hover?.startsWith('slot:') ? Number(hover.slice(5)) - 1 : -1
   const draggedCard = drag && ballot.cards.find((c) => c.key === drag.key)
 
@@ -191,18 +223,19 @@ export function Voting() {
             {choices.length > 2 && <Img pos={[-140, -52.5]} size={[152, 213]} scale={0.6} sprite="1 2 3 4 5_2" />}
           </>
         )}
-        {/* The metric images keep their authored rect sizes whichever sprite is swapped in. */}
-        {isDM && metrics.length > 0 && <MetricLabel metric={metrics[0]} y={312} />}
-        {isDM && metrics.length > 1 && <MetricLabel metric={metrics[1]} y={128} />}
+        {isDM &&
+          metrics.slice(0, 2).map((m, i) => (
+            <MetricLabel key={i} metric={m} x={rows.x} y={[312, 128][i]} maxWidth={rows.maxWidth} onMeasure={measured(i)} />
+          ))}
 
         {/* Transparent raycast target: dropping here returns a card to the grid. */}
         <Rect data-drop="grid" pos={[10.81, -470.24]} size={[885.63, 496.48]} />
 
         {/* Empty-slot placeholders (also the slot drop targets), shown while vacant. */}
         {SLOT_POS.slice(0, ballot.maxSelections).map(
-          (pos, i) =>
+          (_, i) =>
             ballot.slots[i] === null && (
-              <Rect key={i} data-drop={`slot:${i + 1}`} pos={pos} size={CARD_SIZE} scale={CARD_SCALE}>
+              <Rect key={i} data-drop={`slot:${i + 1}`} pos={slotPos(i)} size={CARD_SIZE} scale={CARD_SCALE}>
                 <EmptySlot hovered={hoveredSlot === i} />
               </Rect>
             ),
@@ -215,7 +248,7 @@ export function Voting() {
               key={card.key}
               card={card}
               name={choices[card.group].name}
-              pos={slot >= 0 ? SLOT_POS[slot] : HOME_POS[card.group]}
+              pos={slot >= 0 ? slotPos(slot) : HOME_POS[card.group]}
               slot={slot}
               displaced={drag !== null && drag.key !== card.key && slot >= 0 && slot === hoveredSlot}
               dragging={drag?.key === card.key}

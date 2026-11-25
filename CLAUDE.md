@@ -202,9 +202,12 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   bottom, in a fixed 750-tall dropdown).
 - The DM's metric vote writes the metric names as text in the word art's lettering (`ScriptLabel`),
   so they follow the language (Unity: English-only images, which said "Creative" for Creativity).
+  A name that won't fit its spot moves the label and slot rows right, then shrinks, always keeping
+  60 units from both screen edges (`metricRows` in `Voting.tsx`).
 - Scoreboard: everyone tied for first is crowned, in silver (a single leader keeps the gold crown),
   and a tied game names every winner (Unity crowned only the first of them). Its captions and
   button, and the round/new-game title cards, are translated (Unity: English only).
+- A one-player group's voting hand-off says "I am" (Unity: always "We are").
 - Metric Selection flanks both slots with the same stars (`metric/SlotStar.tsx`, drawn like the
   digit art); Unity's "1" and "2" read as a ranking, but both metrics score alike. Voting keeps its
   1/2/3, which are ranks.
