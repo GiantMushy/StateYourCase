@@ -12,10 +12,26 @@ const state = (page: Page) =>
     return { screen: s.screen, round: s.game.currentRound }
   })
 const screen = async (page: Page) => (await state(page)).screen
-const waitScreen = (page: Page, name: string) => expect.poll(() => screen(page), { timeout: 15_000 }).toBe(name)
+/** Screen transitions (shell/motion.ts) have finished: nothing is mid-flight or blocking taps. */
+const still = (page: Page) =>
+  expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const game = (window as unknown as { __game: { getState: () => { transition: unknown } } }).__game
+          return !document.body.hasAttribute('data-screen-moving') && !game.getState().transition
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+const waitScreen = async (page: Page, name: string) => {
+  await expect.poll(() => screen(page), { timeout: 15_000 }).toBe(name)
+  await still(page)
+}
 
 /** Text has pointer-events: none (like TMP), so tap the centre of its box — the button underneath gets it. */
 async function tap(page: Page, text: string | RegExp, which: 'first' | 'last' = 'last') {
+  await still(page)
   const matches = page.getByText(text, { exact: typeof text === 'string' })
   const el = which === 'first' ? matches.first() : matches.last()
   await expect(el).toBeVisible()
@@ -41,6 +57,7 @@ async function playRound(page: Page) {
     await waitScreen(page, 'PlayerMutex')
     await tap(page, /^I am /)
     if ((await screen(page)) !== 'CorruptionDisplay') break
+    await still(page)
     const box = (await page.getByText(/Hold or tap/).boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
@@ -53,6 +70,7 @@ async function playRound(page: Page) {
   // DM screen: each of the two groups presents, then Next.
   await waitScreen(page, 'DMDisplay')
   for (let g = 0; g < 2; g++) {
+    await still(page)
     await page.getByTestId('timer-play').click()
     await page.waitForTimeout(400)
     await page.getByTestId('timer-stop').click()
@@ -100,7 +118,7 @@ test('three full rounds of a local game', async ({ page }) => {
     if (round < 3) {
       await tap(page, 'Next Round')
       await expect.poll(async () => (await state(page)).round, { timeout: 5000 }).toBe(round + 1)
-      await page.waitForTimeout(1200) // transition overlay blocks input until it has faded out
+      await still(page) // the title card blocks input until the new screen has arrived
     }
   }
 

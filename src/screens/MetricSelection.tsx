@@ -183,7 +183,7 @@ export function MetricSelection() {
         )
       })}
 
-      <BackButton onClick={() => setScreen('TopicSelection')} />
+      <BackButton onClick={() => setScreen('TopicSelection', 'back')} />
       <Button3D
         pos={[0, -840]}
         size={[750, 200]}

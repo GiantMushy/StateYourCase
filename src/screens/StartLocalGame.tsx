@@ -174,7 +174,7 @@ export function StartLocalGame() {
           </div>
 
           {/* Unity has it outside the scroll view; here it scrolls with the content. */}
-          <BackButton onClick={() => setScreen('PackSelection')} />
+          <BackButton onClick={() => setScreen('PackSelection', 'back')} />
         </div>
       </div>
 

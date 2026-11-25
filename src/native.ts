@@ -4,6 +4,7 @@ import { App } from '@capacitor/app'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { useGame } from './game/store'
 import { isNative } from './platform'
+import { isScreenMoving } from './shell/motion'
 import { pressBackArrow } from './ui/BackButton'
 import { parseColor } from './ui/sprites'
 
@@ -21,7 +22,7 @@ export function initNative() {
   // (mid-round) ignore it, so a stray press can't lose the game; the title screen leaves the app.
   void App.addListener('backButton', () => {
     const s = useGame.getState()
-    if (s.transition) return
+    if (s.transition || isScreenMoving()) return
     if (s.menuOpen) return s.setMenuOpen(false)
     if (pressBackArrow()) return
     if (s.screen === 'LocalVsOnline') void App.minimizeApp()

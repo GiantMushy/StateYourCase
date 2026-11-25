@@ -154,6 +154,12 @@ export function Menu() {
   // by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
   const tabLift = isIOS ? Math.min(MENU_ICON, safe.top) : 0
 
+  // The slide loop runs only while something moves and stops itself once everything has arrived:
+  // a frame loop that never stops makes every frame wait on the main thread, so a busy moment
+  // there (a screen mounting) would hitch the GPU-driven screen transitions too.
+  const [sliding, setSliding] = useState(true)
+  useEffect(() => setSliding(true), [targetX, selectorTarget, dropdown])
+
   useFrame((dt) => {
     const a = anim.current
     a.x = Math.abs(a.x - targetX) < 0.01 ? targetX : lerpStep(a.x, targetX, SLIDE_SPEED, dt)
@@ -162,7 +168,11 @@ export function Menu() {
     a.selectorY = Math.abs(a.selectorY - selectorTarget) < 0.5 ? selectorTarget : lerpStep(a.selectorY, selectorTarget, SELECTOR_SPEED, dt)
     // Only touch the DOM while something is still moving.
     const key = `${a.x}|${a.tabY}|${a.selectorY}|${selectorRef.current ? 1 : 0}`
-    if (key === a.written) return
+    if (key === a.written) {
+      // Settled: React stops the loop (not `return false`, so a restart in the same frame wins).
+      if (a.x === targetX && a.tabY === tabTarget && a.selectorY === selectorTarget) setSliding(false)
+      return
+    }
     a.written = key
     if (menuRef.current) menuRef.current.style.transform = `translateX(${a.x}px)`
     // Fully closed the panel sits just past the canvas edge; with a pillarboxed canvas, zoom
@@ -170,7 +180,7 @@ export function Menu() {
     if (panelRef.current) panelRef.current.style.visibility = a.x === MENU_WIDTH ? 'hidden' : ''
     if (tabRef.current) tabRef.current.style.translate = `0 ${a.tabY}px`
     if (selectorRef.current) selectorRef.current.style.translate = `0 ${-a.selectorY}px`
-  })
+  }, sliding)
 
   useLayoutEffect(() => {
     if (menuRef.current) menuRef.current.style.transform = `translateX(${anim.current.x}px)`
@@ -192,7 +202,7 @@ export function Menu() {
   const confirmNewGame = () => {
     setDropdown(null)
     setMenuOpen(false)
-    playTransition('Lets try this again...', newGame)
+    playTransition('Lets try this again...', 'newGame', newGame)
   }
 
   const openUrl = (url: string) => {

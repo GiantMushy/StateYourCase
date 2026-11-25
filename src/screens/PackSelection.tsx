@@ -228,7 +228,7 @@ export function PackSelection() {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <BackButton onClick={() => setScreen(gameMode === 'OnlineHost' ? 'HostVsJoin' : 'LocalVsOnline')} />
+        <BackButton onClick={() => setScreen(gameMode === 'OnlineHost' ? 'HostVsJoin' : 'LocalVsOnline', 'back')} />
         <Img pos={[0, 550]} size={[775, 600]} sprite="State your Case" />
         <Rect a={STRETCH} pos={[0, -403.39]} size={[0, -1006.62]}>
           {order.map((i) => {

@@ -33,7 +33,7 @@ export function HostVsJoin() {
 
   return (
     <Screen>
-      <BackButton onClick={() => setScreen('LocalVsOnline')} />
+      <BackButton onClick={() => setScreen('LocalVsOnline', 'back')} />
       <Img pos={[12.5, 415]} size={[775, 600]} sprite="State your Case" />
       <Button3D
         pos={[0, -500]}
@@ -67,7 +67,7 @@ export function HostOnlineGame() {
 
   return (
     <Screen>
-      <BackButton onClick={() => setScreen('PackSelection')} />
+      <BackButton onClick={() => setScreen('PackSelection', 'back')} />
       <Text pos={[0, 728]} size={[1000, 100]} fontSize={100} color="#424242FF">
         {t('Room Number')}
       </Text>
@@ -103,7 +103,7 @@ export function JoinOnlineGame() {
 
   return (
     <Screen>
-      <BackButton onClick={() => setScreen('HostVsJoin')} />
+      <BackButton onClick={() => setScreen('HostVsJoin', 'back')} />
       <Img pos={[12.5, 415]} size={[775, 600]} sprite="State your Case" />
       <TmpInput pos={[0, -190]} placeholder={t('Your Name...')} borderColor="#282828FF" />
       <TmpInput pos={[0, -423]} placeholder={LOCAL.roomKeyPlaceholder[lang]} borderColor="#282828FF" />

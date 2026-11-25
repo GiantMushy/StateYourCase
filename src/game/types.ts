@@ -25,6 +25,11 @@ export type CorruptionType = 'Civilian' | 'Speech' | 'Interruption' | 'Betrayal'
 export type Metric = 'Comedy' | 'Creativity' | 'OnTopic' | 'Factual' | 'Enthusiasm'
 export type TopicType = 'Versus' | 'Scenarios'
 export type GameMode = 'Local' | 'OnlineHost' | 'OnlineJoin'
+/**
+ * How a screen change moves (shell/motion.ts): forward slides left, back slides right, a new game
+ * drops down and the next round lifts up.
+ */
+export type NavKind = 'forward' | 'back' | 'newGame' | 'nextRound'
 
 export interface Player {
   id: number

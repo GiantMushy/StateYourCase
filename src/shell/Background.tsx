@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
+import { registerBackdrop } from './motion'
 
 interface Seat {
   sprite: string
@@ -64,12 +65,18 @@ function Ring({ pos, seats }: { pos: V2; seats: Seat[] }) {
   )
 }
 
+/**
+ * The rings drift with screen transitions (motion.ts kickBackground). The flat fill stays put:
+ * moving it would only make a huge layer out of a single colour.
+ */
 export function Background({ color = '#48CFCBFF' }: { color?: string }) {
   return (
     <Rect pos={[-74.85, 89.78]} size={[10000, 8000]}>
       <Img a={STRETCH} color={color} />
-      <Ring pos={[-1900, -1000]} seats={SMALL} />
-      <Ring pos={[2000, 1000]} seats={BIG} />
+      <div ref={registerBackdrop} style={{ position: 'absolute', inset: 0 }}>
+        <Ring pos={[-1900, -1000]} seats={SMALL} />
+        <Ring pos={[2000, 1000]} seats={BIG} />
+      </div>
     </Rect>
   )
 }

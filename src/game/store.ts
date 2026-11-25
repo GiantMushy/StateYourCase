@@ -6,7 +6,7 @@ import { immer } from 'zustand/middleware/immer'
 import { CONFIG } from './config'
 import { loadCorruptions, loadTopics } from './database'
 import * as M from './model'
-import type { GameMode, Language, Metric, Pack, Player, Screen, Topic } from './types'
+import type { GameMode, Language, Metric, NavKind, Pack, Player, Screen, Topic } from './types'
 
 export interface MutexInfo {
   name: string
@@ -44,6 +44,8 @@ export const isSoloLayout = (layout: GroupsLayout | null) => !layout || layout.g
 export interface Transition {
   id: number
   text: string
+  /** Which way the screens travel around the title card. */
+  kind: 'newGame' | 'nextRound'
   action: () => void
 }
 
@@ -51,6 +53,8 @@ interface Store {
   screen: Screen
   /** Incremented on every setScreen so re-entering the same screen remounts it (Unity OnEnable). */
   screenVisit: number
+  /** How the latest screen change moves (read by the shell's ScreenHost). */
+  navKind: NavKind
   menuOpen: boolean
   /** Screen background tint (Pack Selection lerps it between pack colours). */
   bgColor: string
@@ -73,7 +77,7 @@ interface Store {
   isDMMetricVoting: boolean
   transition: Transition | null
 
-  setScreen: (s: Screen) => void
+  setScreen: (s: Screen, kind?: NavKind) => void
   setMenuOpen: (open: boolean) => void
   setBgColor: (color: string) => void
   setLanguage: (l: Language) => void
@@ -95,14 +99,14 @@ interface Store {
   shuffleTopics: () => void
   selectTopic: () => void
   setMetrics: (metrics: Metric[]) => void
-  startMutex: (name: string, prefix: MutexInfo['prefix'], next: Screen) => void
+  startMutex: (name: string, prefix: MutexInfo['prefix'], next: Screen, kind?: NavKind) => void
   exitMutex: () => void
   startCorruptionSequence: () => void
   advanceCorruptionSequence: () => void
   startVotingSequence: () => void
   submitGroupBallot: (rankedGroupIds: number[]) => void
   submitMetricBallot: (slotGroupIds: number[]) => void
-  playTransition: (text: string, action: () => void) => void
+  playTransition: (text: string, kind: Transition['kind'], action: () => void) => void
   endTransition: () => void
   startNextRound: () => void
   newGame: () => void
@@ -153,6 +157,7 @@ export const useGame = create<Store>()(
     return {
       screen: 'LocalVsOnline',
       screenVisit: 0,
+      navKind: 'forward',
       menuOpen: false,
       bgColor: '#48CFCBFF',
       language: 'en',
@@ -173,11 +178,12 @@ export const useGame = create<Store>()(
       isDMMetricVoting: false,
       transition: null,
 
-      setScreen: (screen) =>
+      setScreen: (screen, kind = 'forward') =>
         set((s) => {
           if (s.menuOpen) return
           s.screen = screen
           s.screenVisit++
+          s.navKind = kind
           // The final scoreboard ends the game: settings may change again.
           if (screen === 'Scoreboard' && M.isGameOver(s.game)) s.settingsLocked = false
         }),
@@ -260,9 +266,9 @@ export const useGame = create<Store>()(
 
       setMetrics: (metrics) => set((s) => void (s.game.selectedMetrics = metrics)),
 
-      startMutex: (name, prefix, next) => {
+      startMutex: (name, prefix, next, kind) => {
         set((s) => void (s.mutex = { name, prefix, next }))
-        get().setScreen('PlayerMutex')
+        get().setScreen('PlayerMutex', kind)
       },
       exitMutex: () => {
         const m = get().mutex
@@ -321,7 +327,7 @@ export const useGame = create<Store>()(
         get().setScreen('Scoreboard')
       },
 
-      playTransition: (text, action) => set((s) => void (s.transition = { id: ++transitionId, text, action })),
+      playTransition: (text, kind, action) => set((s) => void (s.transition = { id: ++transitionId, text, kind, action })),
       endTransition: () => set((s) => void (s.transition = null)),
 
       startNextRound: () => {
@@ -339,10 +345,10 @@ export const useGame = create<Store>()(
             dealCorruptions(s)
           })
           // A new DM has to be handed the phone first.
-          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', 'TopicSelection')
-          else get().setScreen('TopicSelection')
+          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', 'TopicSelection', 'nextRound')
+          else get().setScreen('TopicSelection', 'nextRound')
         } else {
-          get().setScreen('Scoreboard')
+          get().setScreen('Scoreboard', 'nextRound')
         }
       },
 
@@ -363,7 +369,7 @@ export const useGame = create<Store>()(
           s.gameMode = 'Local'
           s.settingsLocked = false
         })
-        get().setScreen('PackSelection')
+        get().setScreen('PackSelection', 'newGame')
       },
     }
   }),

@@ -169,7 +169,7 @@ export function AssignGroups() {
             </div>
 
             {/* Unity has it outside the scroll view; here it scrolls with the content. */}
-            <BackButton onClick={() => setScreen('StartLocalGame')} />
+            <BackButton onClick={() => setScreen('StartLocalGame', 'back')} />
           </div>
         </div>
 

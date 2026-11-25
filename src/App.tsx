@@ -1,6 +1,7 @@
 // Root layout mirrors the Unity "Screen Canvas": Background → active screen → transition
 // overlay → drag layer → side menu. Only the active screen is mounted, so mounting a screen
-// is the equivalent of the Unity panel's OnEnable.
+// is the equivalent of the Unity panel's OnEnable. ScreenHost animates screen changes, with a
+// snapshot of the screen that just unmounted (shell/motion.ts).
 import { useEffect, useState, type ComponentType } from 'react'
 import { useGame } from './game/store'
 import type { Screen } from './game/types'
@@ -19,6 +20,7 @@ import { TopicSelection } from './screens/TopicSelection'
 import { Voting } from './screens/Voting'
 import { Background } from './shell/Background'
 import { Menu } from './shell/Menu'
+import { ScreenHost } from './shell/ScreenHost'
 import { Transition } from './shell/Transition'
 import { DragLayerProvider } from './ui/DragLayer'
 import { preloadSprites } from './ui/sprites'
@@ -80,9 +82,9 @@ export default function App() {
       bleedX={screen === 'PackSelection'}
     >
       <DragLayerProvider>
-        <div style={{ position: 'absolute', inset: 0 }}>
+        <ScreenHost visit={visit}>
           <ActiveScreen key={visit} />
-        </div>
+        </ScreenHost>
       </DragLayerProvider>
     </Stage>
   )

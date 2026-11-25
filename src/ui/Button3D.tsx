@@ -94,8 +94,10 @@ export function Button3D({
           pointerEvents: 'none',
         }}
       />
-      {/* Cap: face, outline, label and overlay move together on their own layer. */}
+      {/* Cap: face, outline, label and overlay move together on their own layer. A screen
+          transition lets a pressed cap rise in its snapshot (shell/motion.ts), unless latched. */}
       <div
+        data-cap={visual === 'selected' ? 'latched' : ''}
         style={{
           position: 'absolute',
           inset: 0,

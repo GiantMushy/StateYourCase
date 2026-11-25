@@ -185,8 +185,8 @@ export function Scoreboard() {
   }, leader >= 0)
 
   const onRoundButton = () => {
-    if (!gameOver) playTransition(`Round ${round + 1}`, startNextRound)
-    else playTransition('Starting New Game!', newGame)
+    if (!gameOver) playTransition(`Round ${round + 1}`, 'nextRound', startNextRound)
+    else playTransition('Starting New Game!', 'newGame', newGame)
   }
 
   return (

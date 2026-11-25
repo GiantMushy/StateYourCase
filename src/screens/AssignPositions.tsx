@@ -62,7 +62,7 @@ export function AssignPositions() {
           </Rect>
 
           {/* Unity has it outside the scroll view; here it scrolls with the content. */}
-          <BackButton onClick={() => setScreen(metricsOn ? 'MetricSelection' : 'TopicSelection')} />
+          <BackButton onClick={() => setScreen(metricsOn ? 'MetricSelection' : 'TopicSelection', 'back')} />
         </div>
       </div>
 
