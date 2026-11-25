@@ -30,6 +30,38 @@ const CODE_STRINGS = {
   Settings_dm_shuffle_teams: { en: 'DM Shuffle needs every team to be one player', is: 'DM Stokkun krefst eins leikmanns í hverju liði' },
   DM_all_groups_done: { en: 'Every group has made its case', is: 'Allir hópar hafa flutt mál sitt' },
   DM_shuffle_drop_error: { en: 'DM Shuffle is on: teams can only have one player', is: 'DM Stokkun er á: aðeins einn leikmaður í hverju liði' },
+  // Rulebook (Unity showed one English image, "Frame 8").
+  Rules_play_title: { en: 'How to play', is: 'Svona spilarðu' },
+  Rules_play_goal: {
+    en: 'The goal of the game is to take turns debating fun or ridiculous topics, in teams or as individuals.',
+    is: 'Markmið leiksins er að skiptast á að rökræða skemmtileg eða fáránleg umræðuefni, í liðum eða hver fyrir sig.',
+  },
+  Rules_play_round: {
+    en: 'At the start of each round, a topic is chosen and players are assigned sides.',
+    is: 'Í upphafi hverrar umferðar er umræðuefni valið og leikmönnum skipt í lið með og á móti.',
+  },
+  Rules_play_moderator: {
+    en: 'One player acts as the Moderator, keeping track of corruptions and keeping the debates moving.',
+    is: 'Einn leikmaður er Þingstjóri, sem heldur utan um spillingarnar og heldur umræðunum gangandi.',
+  },
+  Rules_corruption_title: { en: 'Corruptions', is: 'Spillingar' },
+  Rules_corruption_secret: {
+    en: 'At the start of each round, players secretly receive an objective that gives them extra ways to earn points.',
+    is: 'Í upphafi hverrar umferðar fá leikmenn leynilegt verkefni sem gefur þeim fleiri leiðir til að vinna sér inn stig.',
+  },
+  Rules_corruption_complete: {
+    en: 'During the debate, players who received a corruption have to complete their objective.',
+    is: 'Í umræðunum þurfa leikmenn sem fengu spillingu að klára verkefnið sitt.',
+  },
+  Rules_corruption_accuse: {
+    en: "But if other players notice what you're doing, they can call you out, accuse you of corruption and take the points from you.",
+    is: 'En ef aðrir leikmenn taka eftir því hvað þú ert að bralla geta þeir ásakað þig um spillingu og stolið stigunum af þér.',
+  },
+  Rules_win_title: { en: 'How to win', is: 'Svona vinnurðu' },
+  Rules_win_end: {
+    en: 'The game ends after {0} rounds, or sooner if someone reaches {1} points. The player with the most points wins!',
+    is: 'Leiknum lýkur eftir {0} umferðir, eða fyrr ef einhver nær {1} stigum. Sá sem er með flest stig vinnur!',
+  },
 } satisfies Record<string, Entry>
 
 const TABLE: Record<string, Entry> = { ...(gametext as Record<string, Entry>), ...CODE_STRINGS }

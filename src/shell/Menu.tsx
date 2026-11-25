@@ -11,6 +11,7 @@ import { Rect, STRETCH } from '../ui/Rect'
 import { PHONE_CANVAS, useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { TintButton } from '../ui/TintButton'
+import { Rulebook } from './Rulebook'
 
 const MENU_WIDTH = 717.07
 const SLIDE_SPEED = 5
@@ -26,7 +27,11 @@ const PRIVACY_URL =
   'https://doc-hosting.flycricket.io/state-your-case-privacy-policy/32dfcf16-2c06-4560-8818-8cb83c3af5cc/privacy'
 
 type DropdownId = 'newGame' | 'language' | 'settings' | 'rulebook'
-const HEIGHTS: Record<DropdownId, number> = { newGame: 292.75, language: 371.8, settings: 640, rulebook: 750 }
+/** Open heights; the rulebook's instead reaches the bottom of the screen (see `Menu`). */
+const HEIGHTS = { newGame: 292.75, language: 371.8, settings: 640 }
+/** The column above the rulebook: the "Menu" title and four rows. */
+const TITLE_HEIGHT = 262.48
+const ROW_HEIGHT = 175
 
 const SETTINGS: { key: SettingKey; label: StringKey }[] = [
   { key: 'metrics', label: 'Setting_metrics' },
@@ -40,9 +45,12 @@ const THUMB_LAND = 0.8
 /** How long a refused DM Shuffle toggle shows its reason. */
 const SETTING_ERROR_SECONDS = 3
 
-/** Animated accordion body: grows open with ease-out, closes with ease-in while scrolling its content up. */
+/**
+ * Animated accordion body: grows open with ease-out, closes with ease-in while scrolling its content
+ * up. Tracks the fraction open, so a new height (the window resized) applies without replaying it.
+ */
 function useDropdown(open: boolean, fullHeight: number) {
-  const [state, setState] = useState({ h: 0, innerY: 0, visible: false })
+  const [state, setState] = useState({ f: 0, closing: false, visible: false })
   const first = useRef(true)
   useEffect(() => {
     if (first.current) {
@@ -50,34 +58,32 @@ function useDropdown(open: boolean, fullHeight: number) {
       return
     }
     if (open) {
-      setState({ h: 0, innerY: 0, visible: true })
-      return tween(OPEN_DURATION, (t) => setState({ h: fullHeight * easeOutCubic(t), innerY: 0, visible: true }))
+      setState({ f: 0, closing: false, visible: true })
+      return tween(OPEN_DURATION, (t) => setState({ f: easeOutCubic(t), closing: false, visible: true }))
     }
-    const from = fullHeight
     return tween(
       CLOSE_DURATION,
-      (t) => {
-        const e = easeInCubic(t)
-        setState({ h: from * (1 - e), innerY: from * e, visible: true })
-      },
-      () => setState({ h: 0, innerY: 0, visible: false }),
+      (t) => setState({ f: 1 - easeInCubic(t), closing: true, visible: true }),
+      () => setState({ f: 0, closing: false, visible: false }),
     )
-  }, [open, fullHeight])
-  return state
+  }, [open])
+  return { h: fullHeight * state.f, innerY: state.closing ? fullHeight * (1 - state.f) : 0, visible: state.visible }
 }
 
-/** Row header: text + underline + icon, the whole row is a transparent ColorTint button. */
-function MenuRow({ label, icon, iconSize = 75, onClick, auto = [85, 110] as const, margin = [180, 0, 21.598, 0] as const }: {
+/**
+ * Row header: text + underline + icon, the whole row is a transparent ColorTint button. The label
+ * shrinks to end where its underline does (Unity let long ones, like Icelandic "Leiðbeiningar",
+ * run on to the panel's edge, which is just off-screen).
+ */
+function MenuRow({ label, icon, iconSize = 75, onClick }: {
   label: string
   icon: string
   iconSize?: number
   onClick: () => void
-  auto?: readonly [number, number]
-  margin?: readonly [number, number, number, number]
 }) {
   return (
-    <TintButton flow size={[717.08, 175]} onClick={onClick}>
-      <Text a={[0, 0, 1, 0]} pos={[0, 50]} size={[0, 100]} fontSize={103.05} auto={auto} color="#F2F2F2FF" align="Left" margin={margin}>
+    <TintButton flow size={[717.08, ROW_HEIGHT]} onClick={onClick}>
+      <Text a={[0, 0, 1, 0]} pos={[0, 50]} size={[0, 100]} fontSize={103.05} auto={[60, 110]} color="#F2F2F2FF" align="Left" margin={[180, 0, 50, 0]}>
         {label}
       </Text>
       <Img a={[0, 0, 1, 0]} pos={[0, 1]} size={[-100, 3]} color="#FFFFFFFF" />
@@ -98,14 +104,13 @@ function RaiseTab({ height, onClick }: { height: number; onClick: () => void }) 
   )
 }
 
-function DropdownBody({ id, open, children, innerInset = 50, anchorTop }: {
-  id: DropdownId
+function DropdownBody({ height: full, open, children, innerInset = 50, anchorTop }: {
+  height: number
   open: boolean
   children: ReactNode
   innerInset?: number
   anchorTop?: boolean
 }) {
-  const full = HEIGHTS[id]
   const { h, innerY, visible } = useDropdown(open, full)
   if (!visible) return null
   return (
@@ -130,7 +135,7 @@ export function Menu() {
   // The menu lives in the window-wide overlay layer: on a pillarboxed canvas (iPad) it is
   // anchored to the window's right edge, not the canvas's. In the native app the panel runs under
   // the system bars, with its tab and contents kept inside the safe area.
-  const { viewWidth, safe } = useStage()
+  const { viewWidth, safe, height } = useStage()
   const isOpen = useGame((s) => s.menuOpen)
   const setMenuOpen = useGame((s) => s.setMenuOpen)
   const language = useGame((s) => s.language)
@@ -145,14 +150,19 @@ export function Menu() {
   const selectorRef = useRef<HTMLDivElement>(null)
   const anim = useRef({ x: MENU_WIDTH, tabY: 0, selectorY: 0, written: '' })
 
-  // Closed: anchoredPosition.x = width (off-screen right). Open: localPosition.x = 500, but never
-  // further in than on the phone, so wider windows (iPad) don't reveal the panel's right edge.
-  const targetX = isOpen ? Math.max(500 - viewWidth / 2, 500 - PHONE_CANVAS.width / 2) : MENU_WIDTH
+  // Closed: anchoredPosition.x = width (off-screen right). Open: localPosition.x = 500 as on the
+  // reference phone, which leaves the panel's right edge just off-screen, on any window width:
+  // further in, a wider window (iPad) would reveal that edge; further out, a narrower one (tall
+  // Android phones) would push the menu's contents off the screen.
+  const targetX = isOpen ? 500 - PHONE_CANVAS.width / 2 : MENU_WIDTH
   const dismissWidth = Math.max(1500, viewWidth * 2)
   const selectorTarget = language === 'is' ? -61.61 : 81
   // iOS's top inset reaches well below the status bar icons, so there the tab rises into that gap
   // by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
   const tabLift = isIOS ? Math.min(MENU_ICON, safe.top) : 0
+  // The rulebook runs from under its row to the bottom of the safe area (`height` is the safe area's
+  // height, and the column starts at its top), so its end and raise tab scroll into view there.
+  const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - 4 * ROW_HEIGHT)
 
   // The slide loop runs only while something moves and stops itself once everything has arrived:
   // a frame loop that never stops makes every frame wait on the main thread, so a busy moment
@@ -234,12 +244,12 @@ export function Menu() {
         <Img a={STRETCH} pos={[30.29, 0]} size={[60.57, 0]} sprite="Rectangle 110" color="#282828FF" sliced ppu={0.6} spritePpu={180} />
 
         <div style={{ position: 'absolute', left: 0, right: 0, top: safe.top, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <Text flow size={[711.98, 262.48]} fontSize={200} color="#F2F2F2FF" margin={[0, 97.755, 0, 15.196]}>
+          <Text flow size={[711.98, TITLE_HEIGHT]} fontSize={200} color="#F2F2F2FF" margin={[0, 97.755, 0, 15.196]}>
             {t('Menu_play')}
           </Text>
 
-          <MenuRow label={t('New_game')} icon="restart_icon" onClick={() => toggle('newGame')} auto={[80, 110]} />
-          <DropdownBody id="newGame" open={dropdown === 'newGame'}>
+          <MenuRow label={t('New_game')} icon="restart_icon" onClick={() => toggle('newGame')} />
+          <DropdownBody height={HEIGHTS.newGame} open={dropdown === 'newGame'}>
             <Text a={STRETCH} pos={[0, 79.69]} size={[-100, -159.38]} fontSize={75} auto={[50, 75]} color="#FFFFFFFF">
               {t('New_game_confirmation_message')}
             </Text>
@@ -251,8 +261,8 @@ export function Menu() {
             <RaiseTab height={40} onClick={() => toggle('newGame')} />
           </DropdownBody>
 
-          <MenuRow label={t('Menu_Languages')} icon="book_icon" onClick={() => toggle('language')} margin={[180, 0, 19.198, 0]} />
-          <DropdownBody id="language" open={dropdown === 'language'}>
+          <MenuRow label={t('Menu_Languages')} icon="book_icon" onClick={() => toggle('language')} />
+          <DropdownBody height={HEIGHTS.language} open={dropdown === 'language'}>
             <Rect pos={[0, 0]} size={[589.55, 116.81]} ref={selectorRef}>
               <Img sprite="Button Background Sharp" color="#FFFFFF0A" sliced ppu={1} spritePpu={180} />
               <Img pos={[-209.6, -6.3]} size={[105.28, 95.79]} sprite="point 1_0" preserve />
@@ -272,16 +282,17 @@ export function Menu() {
           </DropdownBody>
 
           <MenuRow label={t('Menu_settings')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
-          <DropdownBody id="settings" open={dropdown === 'settings'}>
+          <DropdownBody height={HEIGHTS.settings} open={dropdown === 'settings'}>
             <SettingsList />
             <RaiseTab height={50} onClick={() => toggle('settings')} />
           </DropdownBody>
 
           <MenuRow label={t('Menu_rulebook')} icon="gavel_icon" iconSize={90} onClick={() => toggle('rulebook')} />
-          <DropdownBody id="rulebook" open={dropdown === 'rulebook'} innerInset={0} anchorTop>
+          <DropdownBody height={rulebookHeight} open={dropdown === 'rulebook'} innerInset={0} anchorTop>
+            {/* Scrolled to the end, the raise tab sits a little above the screen's bottom edge. */}
             <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
-              <div style={{ position: 'relative', height: 3052.8 }}>
-                <Img a={[0, 0, 0, 0]} pos={[358.54, 1544.7]} size={[717.08, 2989.3]} sprite="Frame 8" preserve />
+              <Rulebook />
+              <div style={{ position: 'relative', height: 50, margin: '100px 0 70px' }}>
                 <RaiseTab height={50} onClick={() => toggle('rulebook')} />
               </div>
             </div>

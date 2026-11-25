@@ -116,7 +116,8 @@ Original C# lives in `../Partyament/Assets/Scripts`.
   `App.tsx`): on wide windows they get a taller, narrower canvas so that button lands at the
   standard height (eased in as the window widens, so phones are untouched). The `backdrop`
   (Background) and `overlay` (Transition, Menu) span the whole window at the phone-shaped scale;
-  the Menu is anchored to the window's top-right and never opens further in than on the phone.
+  the Menu is anchored to the window's top-right and opens exactly as far in as on the phone
+  (its right edge just off-screen), whatever the window's width.
   PackSelection uses `bleedX` on wide windows: the carousel draws into the side bands, the
   neighbour cards spread out (fully beside the front card when there is room) and the faded-out
   slots are pulled inside the window, so cards fade in/out instead of being cut at an edge.
@@ -193,6 +194,12 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   push has played, then clicks (Unity snapped in 0.05 s and clicked on release). Unity's sprites
   are reproduced in CSS, so the outline can't drift off the face on some screen sizes.
 - Metric captions shrink to 70 (Unity 100) so long Icelandic names fit on one line.
+- The menu's rulebook is translated text with the original icons (`shell/Rulebook.tsx`, icons cropped
+  from the full-size art into `rulebook_*.png`), and its scroll area runs to the bottom of the safe
+  area (Unity: one English-only image, "Frame 8", with "Open Data Privacy Page" baked in at the
+  bottom, in a fixed 750-tall dropdown).
+- Menu row labels shrink (down to 60) to end where their underline does, so long ones like
+  Icelandic "Leiðbeiningar" stay on screen (Unity let them run on to the panel's off-screen edge).
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),
   so the canvas is a little shorter than the screen. Android's Back button closes the menu, else
   presses the screen's back arrow; screens without one ignore it, and the title screen leaves the
