@@ -76,6 +76,8 @@ in the code is a Unity canvas unit**. Copy Inspector numbers directly.
   Drawn with CSS borders from the sprites' geometry (`ui/slab.ts`), not 9-slice bitmaps; the 3D
   lip is a ring drawn underneath (`lipRing`), not a box-shadow, which leaves a hairline seam where
   it meets the border. Only its cap moves (a transform). `CassettButton` (timer keys) is built the same way.
+- `ScriptLabel` — a word in the script lettering of Unity's word art (Oleo Script Bold, white face,
+  dark outline, 3D lip), for words that only existed as English art. Shrinks to `maxWidth`.
 - `TintButton` — Unity ColorTint button (brightness 0.96 hover / 0.78 pressed, 0.1s fade).
 - `useButton` — Unity Selectable pointer semantics (click on release inside; leaving cancels).
 - `useDragGesture` / `dropTargetAt` / `DragGhost` — card drag & drop with Unity thresholds.
@@ -198,6 +200,14 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   from the full-size art into `rulebook_*.png`), and its scroll area runs to the bottom of the safe
   area (Unity: one English-only image, "Frame 8", with "Open Data Privacy Page" baked in at the
   bottom, in a fixed 750-tall dropdown).
+- The DM's metric vote writes the metric names as text in the word art's lettering (`ScriptLabel`),
+  so they follow the language (Unity: English-only images, which said "Creative" for Creativity).
+- Scoreboard: everyone tied for first is crowned, in silver (a single leader keeps the gold crown),
+  and a tied game names every winner (Unity crowned only the first of them). Its captions and
+  button, and the round/new-game title cards, are translated (Unity: English only).
+- Metric Selection flanks both slots with the same stars (`metric/SlotStar.tsx`, drawn like the
+  digit art); Unity's "1" and "2" read as a ranking, but both metrics score alike. Voting keeps its
+  1/2/3, which are ranks.
 - Menu row labels shrink (down to 60) to end where their underline does, so long ones like
   Icelandic "Leiðbeiningar" stay on screen (Unity let them run on to the panel's off-screen edge).
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),

@@ -212,7 +212,7 @@ export function Menu() {
   const confirmNewGame = () => {
     setDropdown(null)
     setMenuOpen(false)
-    playTransition('Lets try this again...', 'newGame', newGame)
+    playTransition(t('Transition_try_again'), 'newGame', newGame)
   }
 
   const openUrl = (url: string) => {

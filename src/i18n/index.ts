@@ -1,7 +1,7 @@
 // Localization. `gametext.json` is the Unity "GametextReal" string table exported verbatim;
 // `CODE_STRINGS` holds the bilingual strings the Unity controllers built in C#.
 import { useGame } from '../game/store'
-import type { Language } from '../game/types'
+import type { Language, Metric } from '../game/types'
 import gametext from './gametext.json'
 
 type Entry = { en: string; is: string }
@@ -62,11 +62,40 @@ const CODE_STRINGS = {
     en: 'The game ends after {0} rounds, or sooner if someone reaches {1} points. The player with the most points wins!',
     is: 'Leiknum lýkur eftir {0} umferðir, eða fyrr ef einhver nær {1} stigum. Sá sem er með flest stig vinnur!',
   },
+  // Scoreboard phases and result (Unity: English only).
+  Score_group_votes: { en: 'Group Votes', is: 'Atkvæði hópa' },
+  Score_metric: { en: 'Points for {0}', is: 'Mælikvarði: {0}' },
+  Score_corruptions: { en: 'Corruptions', is: 'Spillingar' },
+  Score_penalties: { en: 'Penalties', is: 'Refsistig' },
+  Score_wins: { en: '{0} Wins!', is: '{0} vinnur!' },
+  /** Several winners: "{0} & {1}" / "{0} og {1}", the plural verb. */
+  Score_tie_wins: { en: '{0} Win!', is: '{0} vinna!' },
+  And: { en: '&', is: 'og' },
+  Next_round: { en: 'Next Round', is: 'Næsta umferð' },
+  // Transition title cards (Unity: English only).
+  Transition_round: { en: 'Round {0}', is: 'Umferð {0}' },
+  Transition_new_game: { en: 'Starting New Game!', is: 'Nýr leikur hefst!' },
+  Transition_try_again: { en: 'Lets try this again...', is: 'Reynum aftur...' },
 } satisfies Record<string, Entry>
 
 const TABLE: Record<string, Entry> = { ...(gametext as Record<string, Entry>), ...CODE_STRINGS }
 
 export type StringKey = keyof typeof CODE_STRINGS | keyof typeof gametext
+
+/** Each metric's display name. */
+export const METRIC_NAMES: Record<Metric, StringKey> = {
+  Comedy: 'Comedy',
+  Creativity: 'Creativity',
+  OnTopic: 'On_topic',
+  Factual: 'Factual',
+  Enthusiasm: 'Enthusiasm',
+}
+
+/** "A", "A & B", "A, B & C" in the given language. */
+export function listNames(lang: Language, names: string[]) {
+  if (names.length < 2) return names.join('')
+  return `${names.slice(0, -1).join(', ')} ${translate(lang, 'And')} ${names[names.length - 1]}`
+}
 
 export function translate(lang: Language, key: StringKey, ...args: (string | number)[]): string {
   const entry = TABLE[key]

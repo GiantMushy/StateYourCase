@@ -4,6 +4,13 @@
   font-display: block;
 }
 
+/* Oleo Script Bold: the font of Unity's word art (ui/ScriptLabel.tsx). */
+@font-face {
+  font-family: 'OleoScript';
+  src: url('/fonts/OleoScript-Bold.ttf') format('truetype');
+  font-display: block;
+}
+
 @font-face {
   font-family: 'LiberationSans';
   src: url('/fonts/LiberationSans.ttf') format('truetype');

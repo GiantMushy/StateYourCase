@@ -15,6 +15,7 @@ import { Rect, type V2 } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
 import { Text } from '../ui/Text'
 import { CARD_SCALE, CARD_SIZE, MetricCard, MetricCardFace, type CaptionStyle } from './metric/MetricCard'
+import { SlotStar } from './metric/SlotStar'
 
 type Slots = readonly [Metric | null, Metric | null]
 
@@ -145,8 +146,11 @@ export function MetricSelection() {
           preserve
         />
       </Rect>
-      <Img pos={[-347, 95]} size={[106, 208]} scale={0.6} sprite="1 2 3 4 5_0" />
-      <Img pos={[-347, -89]} size={[152, 213]} scale={0.6} sprite="1 2 3 4 5_1" />
+      {/* The same star on both sides of both slots (Unity: "1" and "2", read as a ranking; both
+          score alike), each centred 50 units out from the slot's edge: about 20 units between. */}
+      {SLOT_POS.flatMap(([, y], i) =>
+        [-1, 1].map((side) => <SlotStar key={`${i}${side}`} pos={[side * ((CARD_SIZE[0] * CARD_SCALE) / 2 + 50), y]} />),
+      )}
 
       {/* Empty-slot placeholders (inactive while their slot is filled). */}
       {SLOT_POS.map((pos, i) =>

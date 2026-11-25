@@ -98,8 +98,10 @@ export function Button3D({
           top: '50%',
           bottom: LIP * baseUnit,
           boxSizing: 'border-box',
-          border: `${RING * baseUnit}px solid ${edge}`,
-          borderTop: 'none',
+          // No top edge; style/colour/width kept separate (see lipRing).
+          borderStyle: 'solid',
+          borderColor: edge,
+          borderWidth: `0 ${RING * baseUnit}px ${RING * baseUnit}px`,
           borderRadius: `0 0 ${R * baseUnit}px ${R * baseUnit}px`,
           pointerEvents: 'none',
         }}

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
-import { useLocalized } from '../i18n'
+import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
 import { useFrame } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
@@ -15,9 +15,10 @@ import {
   BAR_CONTAINER_HEIGHT,
   PIXELS_PER_POINT,
   buildRows,
-  leadingRow,
+  leadingRows,
   runScoreboardAnimation,
   type AnimValues,
+  type Phase,
 } from './scoreboard/animation'
 
 const MARKER_STEP = 50
@@ -35,9 +36,18 @@ const BAR_BORDER_SUM = 40
 /** Old Score bar colours as authored per slot. */
 const OLD_COLORS = ['#DF00F5FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#000000FF', '#000000FF']
 const CROWN_POS: V2[] = [[-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [45, 101.2]]
+/** One leader wears gold; players tied for first each wear silver. */
+const CROWN_GOLD = '#DBE90AFF'
+const CROWN_SILVER = '#E8EDF2FF'
 const CROWN_BOB_AMPLITUDE = 6
 const CROWN_BOB_SPEED = 2.5
 const LOSER_DIM_ALPHA = 0.5
+const PHASE_LABELS: Record<Exclude<Phase, 'metric1' | 'metric2'>, StringKey> = {
+  votes: 'Score_group_votes',
+  corruptions: 'Score_corruptions',
+  stolen: 'StolenPoints',
+  penalties: 'Score_penalties',
+}
 
 /**
  * Sets a sliced bar's height. Below the summed border height Unity shrinks the vertical
@@ -91,12 +101,18 @@ export function Scoreboard() {
   const showOld = round > 1
   const [label, setLabel] = useState('')
   const [incrementers, setIncrementers] = useState<(string | null)[]>(() => rows.map(() => null))
-  const [leader, setLeader] = useState(-1)
-  const [winner, setWinner] = useState(-1)
+  // Everyone tied for first: the crowned leaders, and the winners once the game is over.
+  const [leaders, setLeaders] = useState<number[]>([])
+  const [winners, setWinners] = useState<number[]>([])
+  const t = useT()
+  const lang = useLang()
+  // The animation reads the current language as each phase starts.
+  const tRef = useRef(t)
+  tRef.current = t
   const cols = useRef<ColumnRefs[]>(
     rows.map(() => ({ old: null, group: null, corr: null, score: null, total: null, incrementer: null, lastTotal: null })),
   )
-  const crownRef = useRef<HTMLDivElement>(null)
+  const crownRefs = useRef<(HTMLDivElement | null)[]>([])
 
   // ApplyAllBarsAndCounters: stacked bars share one pixel budget (the 500 mark), so a player
   // past it stays pinned at the top while the counter keeps climbing.
@@ -154,18 +170,25 @@ export function Scoreboard() {
     const ctrl = new AbortController()
     runScoreboardAnimation(
       rows,
-      { apply: (v) => applyRef.current(v), setLabel, setIncrementers, metricName: (i) => metrics[i] ?? '' },
+      {
+        apply: (v) => applyRef.current(v),
+        setLabel,
+        setIncrementers,
+        phaseLabel: (phase) => {
+          const t = tRef.current
+          if (phase !== 'metric1' && phase !== 'metric2') return t(PHASE_LABELS[phase])
+          const metric = metrics[phase === 'metric1' ? 0 : 1]
+          return metric ? t('Score_metric', t(METRIC_NAMES[metric])) : ''
+        },
+      },
       () => held.size > 0,
       ctrl.signal,
     ).then(() => {
       if (ctrl.signal.aborted) return
-      // The leader is crowned every round; the victory treatment only once the game is over.
-      const lead = leadingRow(rows)
-      setLeader(lead)
-      if (gameOver && lead >= 0) {
-        setWinner(lead)
-        setLabel(`${rows[lead].player.name} Wins!`)
-      }
+      // The leaders are crowned every round; the victory treatment only once the game is over.
+      const leads = leadingRows(rows)
+      setLeaders(leads)
+      if (gameOver) setWinners(leads)
     })
     return () => {
       ctrl.abort()
@@ -181,12 +204,17 @@ export function Scoreboard() {
   useFrame((dt) => {
     bobTime.current += dt
     const offset = Math.sin(bobTime.current * CROWN_BOB_SPEED) * CROWN_BOB_AMPLITUDE
-    if (crownRef.current) crownRef.current.style.transform = `translateY(${-offset}px)`
-  }, leader >= 0)
+    for (const crown of crownRefs.current) if (crown) crown.style.transform = `translateY(${-offset}px)`
+  }, leaders.length > 0)
+
+  // Once the game is over the caption names the winners (in the current language).
+  const caption = winners.length
+    ? t(winners.length > 1 ? 'Score_tie_wins' : 'Score_wins', listNames(lang, winners.map((i) => rows[i].player.name)))
+    : label
 
   const onRoundButton = () => {
-    if (!gameOver) playTransition(`Round ${round + 1}`, 'nextRound', startNextRound)
-    else playTransition('Starting New Game!', 'newGame', newGame)
+    if (!gameOver) playTransition(t('Transition_round', round + 1), 'nextRound', startNextRound)
+    else playTransition(t('Transition_new_game'), 'newGame', newGame)
   }
 
   return (
@@ -194,8 +222,9 @@ export function Scoreboard() {
       <Rect pos={[0, 750]} size={[1108, 215]} scale={0.8}>
         <Img size={header.size} sprite={header.sprite} preserve />
       </Rect>
-      <Text a={[0, 0.5, 1, 0.5]} pos={[0, 602]} size={[0, 119.73]} fontSize={75} color="#282828FF">
-        {label}
+      {/* Shrinks to fit when a tie names several winners. */}
+      <Text a={[0, 0.5, 1, 0.5]} pos={[0, 602]} size={[0, 119.73]} auto={[40, 75]} color="#282828FF">
+        {caption}
       </Text>
 
       {/* Marker lines every 50 points, labelled every 100 (CanvasGroup alpha 0.5). */}
@@ -224,7 +253,7 @@ export function Scoreboard() {
             pivot={[0, 0]}
             pos={[COLUMN_X0 + i * COLUMN_PITCH, 4]}
             size={[90, 1100]}
-            style={{ opacity: winner >= 0 && i !== winner ? LOSER_DIM_ALPHA : 1 }}
+            style={{ opacity: winners.length > 0 && !winners.includes(i) ? LOSER_DIM_ALPHA : 1 }}
           >
             {showOld && <Bar barRef={(el) => void (cols.current[i].old = el)} sprite="Group Score Bar" color={OLD_COLORS[i]} />}
             <Bar barRef={(el) => void (cols.current[i].group = el)} sprite="Group Score Bar" color="#FFFFFFFF" />
@@ -233,10 +262,10 @@ export function Scoreboard() {
               <Text fontSize={50} color="#2F2F2FFF" align="Top">
                 <span ref={(el) => void (cols.current[i].total = el)} />
               </Text>
-              {leader === i && (
-                <div ref={crownRef} style={{ position: 'absolute', inset: 0 }}>
+              {leaders.includes(i) && (
+                <div ref={(el) => void (crownRefs.current[i] = el)} style={{ position: 'absolute', inset: 0 }}>
                   <Rect a={[0, 1, 0, 1]} pos={CROWN_POS[i]} size={[512, 512]} scale={0.2} rot={15.336}>
-                    <Img sprite="crown" color="#DBE90AFF" />
+                    <Img sprite="crown" color={leaders.length > 1 ? CROWN_SILVER : CROWN_GOLD} />
                   </Rect>
                 </div>
               )}
@@ -277,7 +306,7 @@ export function Scoreboard() {
       <Button3D
         pos={[0, -750]}
         size={[750, 200]}
-        label={gameOver ? 'New Game' : 'Next Round'}
+        label={t(gameOver ? 'New_game' : 'Next_round')}
         text={{ margin: [50.093, 0, 46.515, 0] }}
         onClick={onRoundButton}
       />

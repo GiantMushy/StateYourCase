@@ -38,9 +38,11 @@ export const HOVER = { ms: 250, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' }
  */
 export const lipRing = (u: number, radius: number, color: string): CSSProperties => ({
   boxSizing: 'border-box',
-  border: `${RING * u}px solid ${color}`,
-  borderTop: 'none',
-  borderBottomWidth: (RING + LIP) * u,
+  // Separate style/colour/width (no `border` shorthand next to a `borderTop`): React warns when
+  // a re-render updates a shorthand alongside its longhands.
+  borderStyle: 'solid',
+  borderColor: color,
+  borderWidth: `0 ${RING * u}px ${(RING + LIP) * u}px`,
   borderRadius: `0 0 ${radius * u}px ${radius * u}px`,
   pointerEvents: 'none',
 })

@@ -114,7 +114,7 @@ test('three full rounds of a local game', async ({ page }) => {
     await playRound(page)
     await page.screenshot({ path: `test-results/scoreboard-round-${round}.png` })
     // Reaching 500 points ends the game early.
-    if (await page.getByText(/Wins!$/).isVisible()) break
+    if (await page.getByText(/Wins?!$/).isVisible()) break
     if (round < 3) {
       await tap(page, 'Next Round')
       await expect.poll(async () => (await state(page)).round, { timeout: 5000 }).toBe(round + 1)
@@ -122,7 +122,7 @@ test('three full rounds of a local game', async ({ page }) => {
     }
   }
 
-  await expect(page.getByText(/Wins!$/)).toBeVisible()
+  await expect(page.getByText(/Wins?!$/)).toBeVisible()
   await tap(page, 'New Game', 'first') // (the side menu also has a "New Game" row)
   await waitScreen(page, 'PackSelection')
   expect(errors).toEqual([])

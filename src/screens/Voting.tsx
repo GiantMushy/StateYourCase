@@ -8,14 +8,14 @@ import { useRef, useState, type PointerEvent } from 'react'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import type { Metric } from '../game/types'
-import { useLocalized, useT } from '../i18n'
+import { METRIC_NAMES, useLocalized, useT } from '../i18n'
 import { Button3D } from '../ui/Button3D'
 import { DragGhost } from '../ui/DragLayer'
 import { toStagePoint, useDragGesture, type DragPoint } from '../ui/drag'
 import { EmptySlot } from '../ui/EmptySlot'
 import { Img } from '../ui/Img'
-import { spriteInfo } from '../ui/sprites'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
+import { ScriptLabel } from '../ui/ScriptLabel'
 import { Screen } from '../ui/Screen'
 import { Text } from '../ui/Text'
 import { useButton } from '../ui/useButton'
@@ -43,23 +43,15 @@ const DISPLACED_TINT = '#D1D1D1FF'
 const HIGHLIGHTED = 0xf5 / 255
 const PRESSED = 0xc8 / 255
 
-const METRIC_SPRITES: Record<Metric, string> = {
-  Comedy: 'Comedy',
-  Creativity: 'Creative',
-  OnTopic: 'On Topic',
-  Factual: 'Factual',
-  Enthusiasm: 'Enthusiasm',
-}
-
 /**
- * Metric word image beside a DM slot. Unity squeezed whichever word was chosen into a fixed
- * per-slot box (stretching it); here every word is drawn at its native aspect and the same
- * 0.6 scale, so all labels share one letter size.
+ * Metric name beside a DM slot, in the lettering of Unity's English-only word art ("Comedy",
+ * "Creative", …), so it follows the language. Unity squeezed whichever word was chosen into a
+ * fixed per-slot box (stretching it); here every word has the same letter size, shrinking only
+ * if it would reach the slot.
  */
 function MetricLabel({ metric, y }: { metric: Metric; y: number }) {
-  const sprite = METRIC_SPRITES[metric]
-  const { w, h } = spriteInfo(sprite)
-  return <Img pos={[-266, y]} size={[w, h]} scale={0.6} sprite={sprite} />
+  const t = useT()
+  return <ScriptLabel text={t(METRIC_NAMES[metric])} pos={[-266, y]} maxWidth={400} />
 }
 
 /** Card visuals: background (the ColorTint target), caption, then the border on top. */

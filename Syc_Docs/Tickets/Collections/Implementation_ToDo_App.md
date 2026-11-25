@@ -48,6 +48,8 @@ Toto · Same fix as rows 50 and 81
 
 #### Row 25 · P0 Feature · Replace "1" and "2" on the metric slots
 Toto · Same as row 59
+- **Status: built on `Toto_Workspace`, not yet tested.** Covers row 59 too.
+- **What was done:** Each slot now has the same small star on both sides, drawn in the digits' style (white face, dark outline, 3D lip). The Voting screen's 1/2/3 are unchanged.
 - **Wanted:** On Metric Selection, the DM picks two metrics, and the slots are numbered "1" and "2". Players read that as 1st and 2nd place, but both metrics are worth the same points. Replace the numbers with something that doesn't suggest a ranking.
   - Leave the Voting screen as it is: its 1/2/3 really are ranks (3/2/1 points).
 - **UX questions:**
@@ -179,6 +181,7 @@ Oliver (drawing)
 
 #### Row 59 · P2 Feature · Replace "1" and "2" on the metrics
 All · Duplicate of row 25 (P0)
+- **Status: built on `Toto_Workspace`, not yet tested** (see row 25).
 - **Wanted:** Same as row 25. The dev note asks "what do we put instead?"
 - **UX questions:** See row 25. Close this when row 25 is done.
 

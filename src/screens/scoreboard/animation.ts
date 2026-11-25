@@ -65,20 +65,16 @@ export interface AnimCallbacks {
   setLabel: (text: string) => void
   /** Per-row incrementer text, or null to hide it. */
   setIncrementers: (texts: (string | null)[]) => void
-  metricName: (index: number) => string
+  /** The caption shown while a phase plays, in the current language. */
+  phaseLabel: (phase: Phase) => string
 }
 
-/** Leader = first row with the highest actual total (GetLeadingRowIndex). */
-export function leadingRow(rows: Row[]) {
-  let best = -1
-  let bestScore = -Infinity
-  rows.forEach((r, i) => {
-    if (r.actualTotal > bestScore) {
-      bestScore = r.actualTotal
-      best = i
-    }
-  })
-  return best
+export type Phase = 'votes' | 'metric1' | 'metric2' | 'corruptions' | 'stolen' | 'penalties'
+
+/** The rows sharing the highest actual total: one leader, or everyone tied for first (Unity crowned only the first of them). */
+export function leadingRows(rows: Row[]) {
+  const best = Math.max(...rows.map((r) => r.actualTotal))
+  return rows.flatMap((r, i) => (r.actualTotal === best ? [i] : []))
 }
 
 /**
@@ -159,17 +155,17 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isH
     set(1)
   }
 
-  const phases: { label: string; bar: 'group' | 'corr'; delta: number[] }[] = [
-    { label: 'Group Votes', bar: 'group', delta: rows.map((r) => r.voteScore) },
-    { label: `Points for ${cb.metricName(0)}`, bar: 'group', delta: rows.map((r) => r.metric1Score) },
-    { label: `Points for ${cb.metricName(1)}`, bar: 'group', delta: rows.map((r) => r.metric2Score) },
-    { label: 'Corruptions', bar: 'corr', delta: rows.map((r) => r.player.roundCorruptionScore) },
+  const phases: { phase: Phase; bar: 'group' | 'corr'; delta: number[] }[] = [
+    { phase: 'votes', bar: 'group', delta: rows.map((r) => r.voteScore) },
+    { phase: 'metric1', bar: 'group', delta: rows.map((r) => r.metric1Score) },
+    { phase: 'metric2', bar: 'group', delta: rows.map((r) => r.metric2Score) },
+    { phase: 'corruptions', bar: 'corr', delta: rows.map((r) => r.player.roundCorruptionScore) },
     // Stolen points stack into the corruption bar.
-    { label: 'Stolen Points', bar: 'corr', delta: rows.map((r) => r.player.stolenScore) },
+    { phase: 'stolen', bar: 'corr', delta: rows.map((r) => r.player.stolenScore) },
   ]
   for (const phase of phases) {
     if (!phase.delta.some((d) => d !== 0)) continue
-    cb.setLabel(phase.label)
+    cb.setLabel(cb.phaseLabel(phase.phase))
     showIncrementers(phase.delta, false)
     await addToBar(phase.bar, phase.delta)
     await wait(INTER_PHASE_DELAY)
@@ -178,7 +174,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isH
 
   const penalties = rows.map((r) => r.penalty)
   if (penalties.some((p) => p !== 0)) {
-    cb.setLabel('Penalties')
+    cb.setLabel(cb.phaseLabel('penalties'))
     showIncrementers(penalties, true)
     await deduct(penalties)
     hideIncrementers()
