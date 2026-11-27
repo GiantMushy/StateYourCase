@@ -229,9 +229,12 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   Icelandic "Leiðbeiningar" stay on screen (Unity let them run on to the panel's off-screen edge).
 - `Corruptions.csv` objectives 44 and 45 escaped quotes as `\""` (Unity's parser, like ours, then
   cut the text and shifted the row's other columns); they use `""` here.
-- Background seat diagrams never stretch: each spins with its scale (as Unity's Rotate turns the
-  object itself, so a non-uniform scale doesn't shear as it turns), Sweden's 0.6 × 0.7 squash is an
-  even 0.65, and Latvia and Romania (left in other countries' boxes in Unity) fit inside them.
+- Background: the parliament diagrams are the team's Figma drawings of all 28 on the team's reference
+  sheet (EU members, the UK and the EU) plus Iceland's (`chamber-*.svg`, see `reference/chambers/`),
+  each scaled so its lines are Figma width 5 (the EU 664 wide). As in the team's setup, the big ones
+  circle on the right ring, further apart, and the small ones on the left, closer together, ordered
+  so neighbours never touch while spinning. Unity had 19 diagrams as PNGs, at uneven line widths, two
+  stretched into other countries' boxes.
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),
   so the canvas is a little shorter than the screen. Android's Back button closes the menu, else
   presses the screen's back arrow; screens without one ignore it, and the title screen leaves the
