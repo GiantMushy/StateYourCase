@@ -54,7 +54,11 @@ and `nextRound` lifts up; the last two run through `playTransition(text, kind, a
 title card travels between the screens and runs `action` as it leaves. The leaving screen is a DOM
 snapshot (its React tree has already unmounted); the arriving screen is measured one frame after
 mount and split into pieces (overlapping elements move as one rigid group) animated with WAAPI on
-the `translate`/`rotate` properties. Pieces never scale or stretch. Don't give screen elements
+the `translate`/`rotate` properties. Pieces never scale or stretch. Transition and fly-in
+animations are created paused and set off once the frame that first draws them is done
+(`setOff`): WebKit starts an animation's clock when it is created, and that frame can take
+80-350 ms on iOS, which turned the short slides and the Assign Groups fly-in into cuts. A
+sideways slide's leaving pieces wait for the arriving ones, so both set off together. Don't give screen elements
 inline `translate`/`rotate` styles of their own: the transition would override them while it
 plays. A 3D button's cap is marked `data-cap` so the snapshot can let a pressed one rise again.
 
