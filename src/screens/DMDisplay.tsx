@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
+import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { AccusationPanel } from './dm/AccusationPanel'
 import { Cassette, CASSETTE_H, CASSETTE_W, type CassetteProps } from './dm/Cassette'
@@ -87,6 +88,12 @@ export function DMDisplay() {
   useEffect(() => () => cancelSwap.current?.(), [])
   // The deck dips as a tape lands in it.
   const deckRef = useRef<HTMLDivElement>(null)
+  // On a window wider than the canvas (pillarboxed: the iOS app, iPad) the screen reaches into the
+  // side bands (App: bleedX), so a swapped tape leaves at the window's edge, not the canvas's.
+  const { width, viewWidth } = useStage()
+  const band = Math.max(0, (viewWidth - width) / 2)
+  // Where the window is too wide for a tape to get out of sight (iPad), it fades as it goes.
+  const fades = SWAP_DISTANCE < width / 2 + band + CASSETTE_W / 2
   const [landed, setLanded] = useState(0)
   useEffect(() => {
     if (landed) deckRef.current?.animate([{ translate: '0 0' }, { translate: '0 10px' }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' })
@@ -227,10 +234,21 @@ export function DMDisplay() {
 
   return (
     <Screen>
-      <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
-        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300, spacing 40, upper centre. */}
-        {/* overflowX clip = the Viewport mask: the wide Objectives row can't widen the scroll area. */}
-        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 150, paddingBottom: 300, gap: 40, overflowX: 'clip' }}>
+      <div className="scroll-y" style={{ position: 'absolute', top: 0, bottom: 0, left: -band, right: -band }}>
+        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300, spacing 40, upper centre; padded
+            back to the canvas from the side bands. overflowX clip: the wide Objectives row can't
+            widen the scroll area. */}
+        <div
+          style={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            padding: `150px ${band}px 300px`,
+            gap: 40,
+            overflowX: 'clip',
+          }}
+        >
           {/* Header at scale 0.7 (layout uses the scaled height). */}
           <Rect flow size={[1393.93 * 0.7, 206.03 * 0.7]}>
             <Rect size={[1393.93, 206.03]} scale={0.7}>
@@ -300,6 +318,7 @@ export function DMDisplay() {
                 x={-SWAP_DISTANCE * exit}
                 lift={swap ? lift : 0}
                 rot={-10 * exit}
+                opacity={fades ? 1 - clamp01((exit - 0.5) / 0.5) : 1}
               />
             )}
             {incoming && (
@@ -311,6 +330,7 @@ export function DMDisplay() {
                 x={SWAP_DISTANCE * (1 - enter)}
                 lift={1 - drop}
                 rot={8 * (1 - enter)}
+                opacity={fades ? clamp01(enter / 0.5) : 1}
               />
             )}
             {timerState === 'AllGroupsDone' && (
@@ -328,9 +348,11 @@ export function DMDisplay() {
 
           <TapeRack groups={groups} current={swap ? (swap.to ?? groups.length) : groupIndex} />
 
-          {/* Objectives: wider than the viewport; the off-screen panels are clipped by it.
-              Hidden entirely (with accusations) when Corruptions are off. */}
+          {/* Objectives: wider than the viewport; the off-screen panels are clipped to the canvas
+              (the Viewport mask), not shown in the side bands. Hidden entirely (with accusations)
+              when Corruptions are off. */}
           {corruptionsOn && (
+            <div style={{ width, flex: 'none', display: 'flex', justifyContent: 'center', overflowX: 'clip' }}>
             <Rect flow size={[1564, 1949.27]}>
               <ObjectiveTabs a={[0, 1, 0, 1]} pos={[782, -118.21]} size={[865.48, 216.42]} selected={tab} onTabChange={setTab} />
               <Rect a={[0, 1, 0, 1]} pos={[782, -1119]} size={[981, 1700]}>
@@ -341,6 +363,7 @@ export function DMDisplay() {
                 </Rect>
               </Rect>
             </Rect>
+            </div>
           )}
         </div>
       </div>
@@ -377,7 +400,7 @@ function ObjectiveColumn({ x, entries, showEmptyCard }: { x: number; entries: Ob
 }
 
 /** A tape laid in the deck's well: x/rot move it, lift (0–1) holds it up off the well. */
-function TapeInWell({ x, lift, rot, ...tape }: Omit<CassetteProps, 'pos' | 'size'> & { x: number; lift: number; rot: number }) {
+function TapeInWell({ x, lift, rot, opacity, ...tape }: Omit<CassetteProps, 'pos' | 'size'> & { x: number; lift: number; rot: number; opacity: number }) {
   return (
     <Cassette
       {...tape}
@@ -385,7 +408,7 @@ function TapeInWell({ x, lift, rot, ...tape }: Omit<CassetteProps, 'pos' | 'size
       size={[CASSETTE_W, CASSETTE_H]}
       rot={rot}
       scale={1 + 0.04 * lift}
-      style={{ filter: lift > 0 ? `drop-shadow(0 ${8 + 30 * lift}px ${6 + 16 * lift}px rgba(0, 0, 0, ${0.25 + 0.15 * lift}))` : undefined }}
+      style={{ opacity, filter: lift > 0 ? `drop-shadow(0 ${8 + 30 * lift}px ${6 + 16 * lift}px rgba(0, 0, 0, ${0.25 + 0.15 * lift}))` : undefined }}
     />
   )
 }

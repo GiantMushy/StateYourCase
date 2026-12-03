@@ -52,7 +52,7 @@ export function Popup({ children, onCancel, closable }: { children: ReactNode; o
           onClick={closable ? onCancel : undefined}
         />
         <div ref={cardRef} style={{ position: 'relative', width: w, paddingBottom: lip }}>
-          <div style={{ position: 'absolute', left: 0, right: 0, top: lip, bottom: 0, ...lipRing(U, CORNER.Square, cssColor(EDGE, LIP_SHADE)) }} />
+          <div style={{ position: 'absolute', left: 0, right: 0, top: Math.max(lip, CORNER.Square * U), bottom: 0, ...lipRing(U, CORNER.Square, cssColor(EDGE, LIP_SHADE)) }} />
           {/* Face reaching under the outline, then the outline: no seam between them (faceUnderRing). */}
           <div style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: lip }}>
             <div style={faceUnderRing(U, CORNER.Square, cssColor('#F5F5F5FF'))} />
