@@ -46,8 +46,8 @@ async function playRound(page: Page) {
   await waitScreen(page, 'TopicSelection')
   await tap(page, 'Select')
   await waitScreen(page, 'MetricSelection')
-  await tap(page, 'Comedy')
-  await tap(page, 'Factual')
+  await tap(page, 'Funny')
+  await tap(page, 'Facts')
   await tap(page, 'Next')
   await waitScreen(page, 'AssignPositions')
   await tap(page, 'Next')
@@ -77,8 +77,8 @@ async function playRound(page: Page) {
     await page.waitForTimeout(1200) // tape swap
   }
   await tap(page, 'Next')
-  // Every completed objective marked? Then the objections, with nobody objecting.
-  if (await page.getByText(/secret objective/).isVisible()) await tap(page, 'Yes', 'first')
+  // Every completed corruption marked? Then the objections, with nobody objecting.
+  if (await page.getByText(/corruption that was completed/).isVisible()) await tap(page, 'Yes', 'first')
   await waitScreen(page, 'Accusations')
   await tap(page, 'Next')
 
@@ -90,7 +90,11 @@ async function playRound(page: Page) {
   await tap(page, 'Group 2')
   await tap(page, 'Next')
   await waitScreen(page, 'Scoreboard')
-  await page.waitForTimeout(6000) // scoreboard animation
+  // Let the score reveal start, then tap an empty spot (left of the chart) to skip to the end.
+  await page.waitForTimeout(1500)
+  const view = page.viewportSize()!
+  await page.mouse.click(8, view.height / 2)
+  await page.waitForTimeout(300)
 }
 
 test('three full rounds of a local game', async ({ page }) => {

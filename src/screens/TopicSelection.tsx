@@ -6,6 +6,7 @@ import { useGame } from '../game/store'
 import type { Topic } from '../game/types'
 import { useLang, useT } from '../i18n'
 import { Button3D } from '../ui/Button3D'
+import { FrameFill } from '../ui/GroupFrame'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
@@ -71,8 +72,8 @@ export function TopicSelection() {
         </Rect>
 
         <Rect flow size={[840, 600]}>
-          {/* Body */}
-          <Img sprite="Button Background Square" color="#F5F5F53C" sliced spritePpu={180} />
+          {/* Body: solid light teal, like the group frames (Unity: translucent white, #F5F5F53C). */}
+          <FrameFill />
           <Text auto={[40, 90]} color="#282828FF" align="Top" margin={[25.545, 185.201, 28.099, 28.099]}>
             {description}
           </Text>

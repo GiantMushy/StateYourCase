@@ -247,14 +247,14 @@ function slamStamp(stamp: HTMLElement | null, card: HTMLElement | null) {
   )
 }
 
-/** The accusation check's card for a player without a secret objective: a dashed slot like the one below. */
+/** The accusation check's card for a player without a corruption: a dashed slot like the one below. */
 export function NoObjectiveCard({ name }: { name: string }) {
   const t = useT()
   return (
     <Rect flow size={[CARD_W, 220]}>
       <div style={{ position: 'absolute', inset: 0, border: '6px dashed #282828', borderRadius: 34, background: 'rgba(66, 66, 66, 0.06)' }} />
       <Text auto={[44, 60]} color="#282828FF" margin={[50, 0, 50, 0]}>
-        {t('No_objective', name)}
+        {t('No_corruption', name)}
       </Text>
     </Rect>
   )

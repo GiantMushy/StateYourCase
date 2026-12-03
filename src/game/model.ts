@@ -396,7 +396,7 @@ export function swapDm(g: GameData, newDmId: number) {
   g.dmIdOverride = newDmId
 }
 
-/** Secret Objectives off: nobody holds a corruption. */
+/** Corruptions off: nobody holds a corruption. */
 export function clearPlayerCorruptions(g: GameData) {
   for (const p of Object.values(g.players)) p.corruptionId = -1
 }

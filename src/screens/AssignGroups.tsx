@@ -3,13 +3,15 @@
 // bottom that becomes a real group when a card is dropped on it, and an unassigned area for
 // players added since the last visit. The layout model lives in assignGroups/board.ts and is
 // persisted in the store (Unity kept its built hierarchy between visits).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useGame } from '../game/store'
 import { useLocalized, useT } from '../i18n'
+import { flyHome } from '../shell/motion'
 import { BackButton } from '../ui/BackButton'
 import { Button3D } from '../ui/Button3D'
 import { DragGhost } from '../ui/DragLayer'
 import { dropTargetAt, toStagePoint, useDragGesture, type DragPoint } from '../ui/drag'
+import { DashedFrame, FrameLayers, GROUP_FILL } from '../ui/GroupFrame'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
@@ -33,9 +35,13 @@ import {
 import { TmpInput } from './startLocal/TmpInput'
 
 const CARD_SIZE = [815.59, 134.12] as const
-/** AssignGroupsController.HighlightTint — replaces the hovered container image's colour. */
-const HIGHLIGHT = '#CCF2FFFF'
-const FRAME_COLOR = '#282828FF'
+/**
+ * A hovered drop target brightens its fill (Unity tinted the see-through frame's outline
+ * #CCF2FF, AssignGroupsController.HighlightTint).
+ */
+const HOVER_FILL = '#E3F9F8FF'
+/** The "new group" box at the bottom: a one-name group's height, less the card. */
+const GHOST_SIZE = [880, 200] as const
 const GROUP_NAME_LIMIT = 12
 /** How long the DM Shuffle refusal message stays up. */
 const DROP_ERROR_MS = 2500
@@ -62,14 +68,32 @@ export function AssignGroups() {
   })
   useEffect(() => setGroupsLayout(toLayout(board)), [board, setGroupsLayout])
 
-  const viewport = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
 
-  // Fresh builds (Shuffle / All Solo) reset the scroll to the top (ForceLayoutRebuild).
+  // Fresh builds (Shuffle / All Solo). Unity's cards jumped to their new groups and the list
+  // scrolled back to the top (ForceLayoutRebuild); here the list stays where it is and each card
+  // flies to its new place from where it was on screen.
+  const flyFrom = useRef<Map<number, DOMRect> | null>(null)
+  const cardEls = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-pid]') ?? [])]
   const rebuild = (next: Board) => {
+    flyFrom.current = new Map(cardEls().map((el) => [Number(el.dataset.pid), el.getBoundingClientRect()]))
     setBoard(next)
-    viewport.current?.scrollTo({ top: 0 })
   }
+  useLayoutEffect(() => {
+    const from = flyFrom.current
+    if (!from) return
+    flyFrom.current = null
+    const moves = cardEls().flatMap((el) => {
+      const was = from.get(Number(el.dataset.pid))
+      if (!was) return []
+      const now = el.getBoundingClientRect()
+      // Screen pixels → canvas units (the stage's zoom), from the card's own known width.
+      const zoom = now.width / CARD_SIZE[0]
+      const d = [(was.left - now.left) / zoom, (was.top - now.top) / zoom] as const
+      return Math.hypot(...d) < 1 ? [] : [{ el, from: d, top: now.top }]
+    })
+    flyHome(moves.sort((a, b) => a.top - b.top))
+  }, [board])
 
   // DM Shuffle refusal: a short message after a drop that would have made a multi-player team.
   const [dropError, setDropError] = useState(0)
@@ -100,7 +124,7 @@ export function AssignGroups() {
   })
 
   const nameOf = (pid: number) => players[pid]?.name ?? ''
-  const card = (pid: number) => <NameCard key={pid} name={nameOf(pid)} dragging={drag?.pid === pid} {...dragCallbacks(pid)} />
+  const card = (pid: number) => <NameCard key={pid} pid={pid} name={nameOf(pid)} dragging={drag?.pid === pid} {...dragCallbacks(pid)} />
 
   const duplicate = hasDuplicateNames(board, label)
   const canStart = isLayoutValid(board) && !duplicate
@@ -119,7 +143,7 @@ export function AssignGroups() {
   return (
     <Screen>
       <div ref={root} style={{ position: 'absolute', inset: 0 }}>
-        <div ref={viewport} className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
+        <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
           {/* Content: VerticalLayoutGroup pad top 300 / bottom 500, spacing 70, UpperCenter */}
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '300px 0 500px', gap: 70 }}>
             <Rect flow size={[900, 200]}>
@@ -154,10 +178,10 @@ export function AssignGroups() {
                 </GroupFrame>
               ))}
 
-              <GroupFrame key={board.ghost.key} drop="ghost" highlighted={hover === 'ghost'}>
-                <GroupName value={board.ghost.name} placeholder={label(board.groups.length + 1)} onChange={(v) => setGroupName(board.ghost.key, v)} />
-                <EmptySlot />
-              </GroupFrame>
+              {/* Drop a card here to start a new group (Unity: an empty frame with its own name field). */}
+              <div key={board.ghost.key} data-drop="ghost" style={{ position: 'relative', width: GHOST_SIZE[0], height: GHOST_SIZE[1], flex: 'none' }}>
+                <DashedFrame size={GHOST_SIZE} ppu={1.5} fill={hover === 'ghost' ? GROUP_FILL : undefined} />
+              </div>
             </div>
 
             {/* Unassigned: no Image in Unity, so only its cards catch drops and it never highlights. */}
@@ -229,7 +253,7 @@ function GroupFrame({ drop, highlighted, children }: { drop: DropId; highlighted
         gap: 30,
       }}
     >
-      <Img sprite="Button Border Pressed Square" color={highlighted ? HIGHLIGHT : FRAME_COLOR} sliced ppu={1.5} spritePpu={180} />
+      <FrameLayers ppu={1.5} fill={highlighted ? HOVER_FILL : GROUP_FILL} />
       {children}
     </div>
   )
@@ -267,7 +291,7 @@ function GroupName({ value, placeholder, onChange }: { value: string; placeholde
   )
 }
 
-/** "Empty Input Field" placeholder shown in an empty DM slot and the ghost group. */
+/** "Empty Input Field" placeholder shown in an empty DM slot. */
 function EmptySlot() {
   return (
     <Rect flow size={[601.75, 100]}>
@@ -293,7 +317,9 @@ function CardVisual({ name }: { name: string }) {
 }
 
 /** A draggable name card; while dragged it fades to 0.4 and a 0.7-alpha ghost follows the pointer. */
-function NameCard({ name, dragging, onDragStart, onDragMove, onDragEnd }: {
+function NameCard({ pid, name, dragging, onDragStart, onDragMove, onDragEnd }: {
+  /** Finds the card again after Shuffle / All Solo rebuilds the layout, so it can fly there. */
+  pid: number
   name: string
   dragging: boolean
   onDragStart: (p: DragPoint) => void
@@ -305,6 +331,7 @@ function NameCard({ name, dragging, onDragStart, onDragMove, onDragEnd }: {
     <Rect
       flow
       size={CARD_SIZE}
+      data-pid={pid}
       {...gesture}
       style={{ ...gesture.style, pointerEvents: 'auto', opacity: dragging ? 0.4 : 1, cursor: 'grab' }}
     >

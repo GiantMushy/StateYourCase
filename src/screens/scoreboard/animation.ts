@@ -11,10 +11,12 @@ export const MAX_SCORE = 500
 export const BAR_CONTAINER_HEIGHT = 990
 export const PIXELS_PER_POINT = BAR_CONTAINER_HEIGHT / MAX_SCORE
 const INITIAL_HOLD_DELAY = 0.25
-const PER_PHASE_DURATION = 0.7
-const INTER_PHASE_DELAY = 0.35
-const DEDUCT_DURATION = 0.8
-const HOLD_FAST_FORWARD = 4
+/** Not in Unity: each phase is first named in the middle of the screen, for this long… */
+const CALLOUT_HOLD = 0.85
+/** …then lands ("bam": the callout punches out, the screen shakes) and the bars shoot up. */
+const PER_PHASE_DURATION = 0.4
+const INTER_PHASE_DELAY = 0.45
+const DEDUCT_DURATION = 0.5
 
 export interface Row {
   player: Player
@@ -62,11 +64,14 @@ export interface AnimValues {
 
 export interface AnimCallbacks {
   apply: (v: AnimValues) => void
-  setLabel: (text: string) => void
   /** Per-row incrementer text, or null to hide it. */
   setIncrementers: (texts: (string | null)[]) => void
-  /** The caption shown while a phase plays, in the current language. */
+  /** The phase's name, in the current language. */
   phaseLabel: (phase: Phase) => string
+  /** The phase's name, big in the middle of the screen; null punches it out as the points land. */
+  callout: (text: string | null) => void
+  /** The points land: a short screen shake. */
+  impact: () => void
 }
 
 export type Phase = 'votes' | 'metric1' | 'metric2' | 'corruptions' | 'stolen' | 'penalties'
@@ -78,21 +83,34 @@ export function leadingRows(rows: Row[]) {
 }
 
 /**
- * Runs RunScoreboardAnimation. `isHeld()` reports a finger/mouse held anywhere (×4 speed).
- * Resolves when finished; never resolves once `signal` is aborted (the coroutine just stops).
+ * Runs RunScoreboardAnimation. Once `isSkipped()` (a tap anywhere; Unity sped up while held) the
+ * rest plays out at once, without callouts or shakes. Resolves when finished; never resolves once
+ * `signal` is aborted (the coroutine just stops).
  */
-export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isHeld: () => boolean, signal: AbortSignal) {
+export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isSkipped: () => boolean, signal: AbortSignal) {
   const n = rows.length
   let last = performance.now()
+  const SKIP = 1e6
   const frame = () =>
-    new Promise<number>((resolve) =>
-      requestAnimationFrame((now) => {
-        if (signal.aborted) return
-        const dt = Math.min((now - last) / 1000, 1 / 3)
-        last = now
-        resolve(dt * (isHeld() ? HOLD_FAST_FORWARD : 1))
-      }),
-    )
+    isSkipped()
+      ? new Promise<number>((resolve) => void (!signal.aborted && resolve(SKIP)))
+      : new Promise<number>((resolve) =>
+          requestAnimationFrame((now) => {
+            if (signal.aborted) return
+            const dt = Math.min((now - last) / 1000, 1 / 3)
+            last = now
+            resolve(isSkipped() ? SKIP : dt)
+          }),
+        )
+  /** Names the phase, holds, then lands it. */
+  const announce = async (text: string) => {
+    if (isSkipped()) return
+    cb.callout(text)
+    await wait(CALLOUT_HOLD)
+    if (isSkipped()) return
+    cb.callout(null)
+    cb.impact()
+  }
   const wait = async (seconds: number) => {
     for (let t = 0; t < seconds; ) t += await frame()
   }
@@ -110,7 +128,6 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isH
   const showIncrementers = (amounts: number[], deduction: boolean) =>
     cb.setIncrementers(amounts.map((a) => (a > 0 ? `${deduction ? '-' : '+'}${a}` : null)))
 
-  cb.setLabel('')
   hideIncrementers()
   cb.apply(v)
   await wait(INITIAL_HOLD_DELAY)
@@ -165,7 +182,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isH
   ]
   for (const phase of phases) {
     if (!phase.delta.some((d) => d !== 0)) continue
-    cb.setLabel(cb.phaseLabel(phase.phase))
+    await announce(cb.phaseLabel(phase.phase))
     showIncrementers(phase.delta, false)
     await addToBar(phase.bar, phase.delta)
     await wait(INTER_PHASE_DELAY)
@@ -174,7 +191,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isH
 
   const penalties = rows.map((r) => r.penalty)
   if (penalties.some((p) => p !== 0)) {
-    cb.setLabel(cb.phaseLabel('penalties'))
+    await announce(cb.phaseLabel('penalties'))
     showIncrementers(penalties, true)
     await deduct(penalties)
     hideIncrementers()

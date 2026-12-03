@@ -4,7 +4,7 @@
 // (Accusation | Active | Inactive) switched by icon tabs.
 // Ending a turn (Stop, or the timer reaching 0) ejects the tape and drops in the next group's;
 // after the last group the deck is left empty and locked, and Next leads on to the objections
-// (Accusations), once the DM confirms every completed objective is marked, then voting.
+// (Accusations), once the DM confirms every completed corruption is marked, then voting.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CONFIG } from '../game/config'
 import * as M from '../game/model'
@@ -59,7 +59,7 @@ export function DMDisplay() {
   const game = useGame((s) => s.game)
   const startVotingSequence = useGame((s) => s.startVotingSequence)
   const finishDebate = useGame((s) => s.finishDebate)
-  const secretObjectives = useGame((s) => s.settings.secretObjectives)
+  const corruptionsOn = useGame((s) => s.settings.corruptions)
 
   // OnEnable snapshot: group turn order by id. Back from the objections, every group has spoken.
   const [groups] = useState(() => M.groupList(useGame.getState().game))
@@ -173,12 +173,12 @@ export function DMDisplay() {
 
   // ---------------------------------------------------------------- end of the debate
 
-  // Next: with secret objectives in play, the DM confirms they're all marked, then takes the
-  // objections (Accusations) before the voting. With Secret Objectives off, straight to voting.
+  // Next: with corruptions in play, the DM confirms they're all marked, then takes the
+  // objections (Accusations) before the voting. With Corruptions off, straight to voting.
   const [checking, setChecking] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const onNext = () => {
-    if (!secretObjectives) startVotingSequence()
+    if (!corruptionsOn) startVotingSequence()
     else if (entries.length) setChecking(true)
     else finishDebate()
   }
@@ -329,8 +329,8 @@ export function DMDisplay() {
           <TapeRack groups={groups} current={swap ? (swap.to ?? groups.length) : groupIndex} />
 
           {/* Objectives: wider than the viewport; the off-screen panels are clipped by it.
-              Hidden entirely (with accusations) when Secret Objectives are off. */}
-          {secretObjectives && (
+              Hidden entirely (with accusations) when Corruptions are off. */}
+          {corruptionsOn && (
             <Rect flow size={[1564, 1949.27]}>
               <ObjectiveTabs a={[0, 1, 0, 1]} pos={[782, -118.21]} size={[865.48, 216.42]} selected={tab} onTabChange={setTab} />
               <Rect a={[0, 1, 0, 1]} pos={[782, -1119]} size={[981, 1700]}>
@@ -348,7 +348,7 @@ export function DMDisplay() {
       {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, -750]} size={[750, 200]} label={t('Next')} onClick={onNext} />}
       {checking && (
         <ConfirmDialog
-          message={t('Objectives_check')}
+          message={t('Corruptions_check')}
           cancelLabel={t('Not_yet')}
           confirmLabel={t('Yes')}
           onCancel={() => setChecking(false)}

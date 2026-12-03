@@ -212,16 +212,39 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   60 units from both screen edges (`metricRows` in `Voting.tsx`).
 - Scoreboard: everyone tied for first is crowned, in silver (a single leader keeps the gold crown),
   and a tied game names every winner (Unity crowned only the first of them). Its captions and
-  button, and the round/new-game title cards, are translated (Unity: English only).
+  button, and the round/new-game title cards, are translated (Unity: English only). A key under
+  the header says what the bars are (not in Unity): green, points from votes; red, points from
+  corruptions. The header sits 35 units higher and the caption 30 lower to make room.
+- Score reveal: each phase is named big in the middle of the screen (word-art lettering; a name
+  too wide for one line wraps onto two rather than shrinking), then lands: the name punches out,
+  the screen shakes slightly and the bars shoot up (0.4 s; Unity grew them over 0.7 s with no
+  callout). The caption under the key only names the winners (Unity named each phase there too).
+  A tap anywhere skips to the final scores (Unity: holding sped it up ×4). The e2e test taps to
+  skip.
 - A one-player group's voting hand-off says "I am" (Unity: always "We are").
 - The debate ends with the objections (not in Unity): the DM screen's Next first asks whether every
-  completed secret objective is marked (when any are in play), then opens `Accusations` ("Any
+  completed corruption is marked (when any are in play), then opens `Accusations` ("Any
   objections?": the Accusation panel, no time limit) before voting. Its back arrow reopens the DM
-  screen finished (`debateDone`). The DM screen keeps its Accusation tab. With Secret Objectives
-  off, Next goes straight to voting as in Unity.
-- Judging an accusation (both places): once the accused is picked, a popup shows their secret
-  objective (the DM screen's card, read-only, or "has no secret objective") with Correct /
-  Incorrect and what each is worth (Unity: two buttons under the list, judged from memory).
+  screen finished (`debateDone`). The DM screen keeps its Accusation tab. With the Corruptions
+  setting off, Next goes straight to voting as in Unity.
+- Judging an accusation (both places): once the accused is picked, a popup shows their corruption
+  (the DM screen's card, read-only, or "has no corruption") with Correct / Incorrect and what each
+  is worth (Unity: two buttons under the list, judged from memory).
+- One word for the hidden tasks: "Corruption(s)" / "Spilling(ar)" everywhere a player reads it
+  (the menu setting, the end-of-debate check, the accusation popup, the rulebook), never "secret
+  objective". Code still says objective for the task text on a corruption card.
+- Metric names are party words: Funny, Creative, On Topic, Facts, Passion (Fyndni, Skapandi, Við
+  efnið, Staðreyndir, Ástríða); Unity's were Comedy, Creativity, On Topic, Factual, Enthusiasm. The
+  `Metric` ids keep Unity's names. Metric Selection's note ("You decide whether to tell the
+  players…") comes before the header, so a DM reading aloud sees it first (Unity: after).
+- Assign Groups: after Shuffle / All Solo the player cards fly to their new places, one after
+  another from the top (`flyHome` in `shell/motion.ts`), and the list keeps its scroll position
+  (Unity: the cards jumped there and the list scrolled back to the top).
+- Group frames on Assign Groups and Assign Positions, and Topic Selection's topic box, are filled
+  solid light teal (`ui/GroupFrame.tsx`; Unity's were see-through or translucent white, so the
+  backdrop art showed through). A hovered drop target
+  brightens its fill. Assign Groups' bottom "new group" is a dashed box with a "+" that fills while
+  a card hovers over it (Unity: an empty frame with its own name field).
 - Metric Selection flanks both slots with the same stars (`metric/SlotStar.tsx`, drawn like the
   digit art); Unity's "1" and "2" read as a ranking, but both metrics score alike. Voting keeps its
   1/2/3, which are ranks.

@@ -28,7 +28,7 @@ const SLOW = (import.meta.env.DEV && typeof location !== 'undefined' && Number(n
 const ms = (seconds: number) => seconds * 1000 * SLOW
 /** Dev only: a User Timing measure of a transition's setup work (Performance panel, perf scripts). */
 const since = (name: string, start: number) => void (import.meta.env.DEV && performance.measure(name, { start }))
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 // ---------------------------------------------------------------------------------------------
@@ -642,6 +642,29 @@ export function enterScreen(kind: NavKind) {
     cancel()
     root.style.opacity = ''
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cards flying to a new layout (Assign Groups' Shuffle / All Solo; Unity's jumped there)
+
+/** Each card's flight: about 90% there in 200 ms, a small overshoot, home within ~0.55 s. */
+const FLY: Spring = { omega: 16, zeta: 0.72 }
+/** Cards set off one after another, top to bottom (s). */
+const FLY_STAGGER = 0.035
+
+/**
+ * Sends each element from where it was (`from`: offset from its new place, canvas units) to its
+ * new place on a spring, in the order given. The layout has already changed: this only moves them.
+ */
+export function flyHome(moves: { el: HTMLElement; from: Vec }[]) {
+  if (!moves.length || reducedMotion()) return
+  const p = spring(FLY)
+  const anims = moves.map(({ el, from: [x, y] }, i) => {
+    for (const a of el.getAnimations()) a.cancel()
+    const path: Path = { duration: settleTime(FLY), at: (t) => [x * (1 - p(t)), y * (1 - p(t))] }
+    return el.animate(keyframes(poses(path), { toRest: true }), { duration: ms(path.duration), delay: ms(i * FLY_STAGGER), fill: 'backwards' })
+  })
+  track(anims)
 }
 
 // ---------------------------------------------------------------------------------------------

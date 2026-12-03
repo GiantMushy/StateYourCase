@@ -22,9 +22,20 @@ const CODE_STRINGS = {
   For: { en: 'For', is: 'For' },
   Against: { en: 'Against', is: 'Against' },
   NoTopic: { en: 'No topic available', is: 'No topic available' },
+  // Metric names: party words (Unity: Comedy, Creativity, On Topic, Factual, Enthusiasm).
+  Metric_funny: { en: 'Funny', is: 'Fyndni' },
+  Metric_creative: { en: 'Creative', is: 'Skapandi' },
+  Metric_on_topic: { en: 'On Topic', is: 'Við efnið' },
+  Metric_facts: { en: 'Facts', is: 'Staðreyndir' },
+  Metric_passion: { en: 'Passion', is: 'Ástríða' },
+  /** Metric Selection's note, read before the header (Unity's came after it: "You can choose…"). */
+  Metrics_share_note: {
+    en: 'You decide whether to tell the players which metrics you pick.',
+    is: 'Þú ræður hvort þú segir leikmönnunum hvaða mælikvarða þú velur.',
+  },
   // Settings (not in Unity).
   Setting_metrics: { en: 'Metrics', is: 'Mælikvarðar' },
-  Setting_secret_obj: { en: 'Secret Obj', is: 'Leyniverk' },
+  Setting_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Setting_dm_shuffle: { en: 'DM Shuffle', is: 'DM Stokkun' },
   Settings_locked: { en: 'Locked until the game ends', is: 'Læst þar til leiknum lýkur' },
   Settings_dm_shuffle_teams: { en: 'DM Shuffle needs every team to be one player', is: 'DM Stokkun krefst eins leikmanns í hverju liði' },
@@ -46,11 +57,11 @@ const CODE_STRINGS = {
   },
   Rules_corruption_title: { en: 'Corruptions', is: 'Spillingar' },
   Rules_corruption_secret: {
-    en: 'At the start of each round, players secretly receive an objective that gives them extra ways to earn points.',
-    is: 'Í upphafi hverrar umferðar fá leikmenn leynilegt verkefni sem gefur þeim fleiri leiðir til að vinna sér inn stig.',
+    en: 'At the start of each round, players secretly receive a corruption: a task that gives them extra ways to earn points.',
+    is: 'Í upphafi hverrar umferðar fá leikmenn leynilega spillingu: verkefni sem gefur þeim fleiri leiðir til að vinna sér inn stig.',
   },
   Rules_corruption_complete: {
-    en: 'During the debate, players who received a corruption have to complete their objective.',
+    en: 'During the debate, players who received a corruption have to carry it out.',
     is: 'Í umræðunum þurfa leikmenn sem fengu spillingu að klára verkefnið sitt.',
   },
   Rules_corruption_accuse: {
@@ -67,20 +78,23 @@ const CODE_STRINGS = {
   Score_metric: { en: 'Points for {0}', is: 'Mælikvarði: {0}' },
   Score_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Score_penalties: { en: 'Penalties', is: 'Refsistig' },
+  /** The key under the scoreboard's header (not in Unity): what the green and red bars are. */
+  Score_key_votes: { en: 'Votes', is: 'Atkvæði' },
+  Score_key_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Score_wins: { en: '{0} Wins!', is: '{0} vinnur!' },
   /** Several winners: "{0} & {1}" / "{0} og {1}", the plural verb. */
   Score_tie_wins: { en: '{0} Win!', is: '{0} vinna!' },
   And: { en: '&', is: 'og' },
   Next_round: { en: 'Next Round', is: 'Næsta umferð' },
-  // End of the debate: objectives check, then the objections (accusations) screen.
-  Objectives_check: {
-    en: 'Have you marked every secret objective that was completed?',
-    is: 'Er búið að merkja við öll leyniverkefni sem tókust?',
+  // End of the debate: corruptions check, then the objections (accusations) screen.
+  Corruptions_check: {
+    en: 'Have you marked every corruption that was completed?',
+    is: 'Er búið að merkja við allar spillingar sem tókust?',
   },
   Not_yet: { en: 'Not yet', is: 'Ekki enn' },
   Yes: { en: 'Yes', is: 'Já' },
   Objections_title: { en: 'Any objections?', is: 'Einhver mótmæli?' },
-  No_objective: { en: '{0} has no secret objective', is: '{0} er ekki með leyniverkefni' },
+  No_corruption: { en: '{0} has no corruption', is: '{0} er ekki með spillingu' },
   // Transition title cards (Unity: English only).
   Transition_round: { en: 'Round {0}', is: 'Umferð {0}' },
   Transition_new_game: { en: 'Starting New Game!', is: 'Nýr leikur hefst!' },
@@ -93,11 +107,11 @@ export type StringKey = keyof typeof CODE_STRINGS | keyof typeof gametext
 
 /** Each metric's display name. */
 export const METRIC_NAMES: Record<Metric, StringKey> = {
-  Comedy: 'Comedy',
-  Creativity: 'Creativity',
-  OnTopic: 'On_topic',
-  Factual: 'Factual',
-  Enthusiasm: 'Enthusiasm',
+  Comedy: 'Metric_funny',
+  Creativity: 'Metric_creative',
+  OnTopic: 'Metric_on_topic',
+  Factual: 'Metric_facts',
+  Enthusiasm: 'Metric_passion',
 }
 
 /** "A", "A & B", "A, B & C" in the given language. */

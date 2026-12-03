@@ -4,7 +4,7 @@
 import { Fragment, useRef, useState } from 'react'
 import { useGame } from '../game/store'
 import type { Metric } from '../game/types'
-import { useLang, useT, type StringKey } from '../i18n'
+import { METRIC_NAMES, useLang, useT } from '../i18n'
 import { BackButton } from '../ui/BackButton'
 import { Button3D } from '../ui/Button3D'
 import { DragGhost } from '../ui/DragLayer'
@@ -21,20 +21,21 @@ type Slots = readonly [Metric | null, Metric | null]
 
 interface CardDef {
   metric: Metric
-  label: StringKey
   home: V2
   caption: CaptionStyle
 }
 
-// Scene order = draw order. Caption margins/auto-size ranges differ per card in the scene
-// (Enthusiasm's 1500 max is a scene typo, kept: width limits it anyway). The minimum is 70, not
-// the scene's 100, so long Icelandic names ("Sköpunargáfu") fit on one line instead of breaking.
+// Scene order = draw order. Caption margins differ per card in the scene. Every caption tops out
+// at 150, so they all match unless a name is too long for its card (the scene's 1500 for
+// Enthusiasm was a typo that only its long name hid; "Passion" grew far bigger than the rest).
+// The minimum is 70, not the scene's 100, so long names fit on one line instead of breaking. The
+// names are the party words (METRIC_NAMES: Funny, Creative, On Topic, Facts, Passion), not Unity's.
 const CARDS: CardDef[] = [
-  { metric: 'Comedy', label: 'Comedy', home: [-210, -312], caption: { auto: [70, 150], margin: [28.578, 0, 31.436, 0] } },
-  { metric: 'Creativity', label: 'Creativity', home: [223, -312], caption: { auto: [70, 150], margin: [43.093, 0, 45.966, 0] } },
-  { metric: 'OnTopic', label: 'On_topic', home: [-210, -463], caption: { auto: [70, 150], margin: [40.22, 0, 45.966, 0] } },
-  { metric: 'Factual', label: 'Factual', home: [223, -463], caption: { auto: [70, 150], margin: [54.299, 0, 48.583, 0] } },
-  { metric: 'Enthusiasm', label: 'Enthusiasm', home: [6.5, -614], caption: { auto: [70, 1500], margin: [40.009, 0, 42.867, 0] } },
+  { metric: 'Comedy', home: [-210, -312], caption: { auto: [70, 150], margin: [28.578, 0, 31.436, 0] } },
+  { metric: 'Creativity', home: [223, -312], caption: { auto: [70, 150], margin: [43.093, 0, 45.966, 0] } },
+  { metric: 'OnTopic', home: [-210, -463], caption: { auto: [70, 150], margin: [40.22, 0, 45.966, 0] } },
+  { metric: 'Factual', home: [223, -463], caption: { auto: [70, 150], margin: [54.299, 0, 48.583, 0] } },
+  { metric: 'Enthusiasm', home: [6.5, -614], caption: { auto: [70, 150], margin: [40.009, 0, 42.867, 0] } },
 ]
 
 const SLOT_POS: [V2, V2] = [
@@ -137,10 +138,12 @@ export function MetricSelection() {
 
   return (
     <Screen>
-      <Text pos={[0, 349]} size={[800, 300]} fontSize={80} color="#414141FF">
-        {t('Metrics_instructions')}
+      {/* The note comes first, so a DM reading the screen aloud learns they may keep the metrics
+          to themselves before reading out the question (Unity: the question, then the note). */}
+      <Text a={[0.5, 1, 0.5, 1]} pos={[0, -390]} size={[800, 200]} fontSize={70} color="#414141FF">
+        {t('Metrics_share_note')}
       </Text>
-      <Rect a={[0, 1, 1, 1]} pos={[0, -370]} size={[0, 199.49]}>
+      <Rect a={[0, 1, 1, 1]} pos={[0, -620]} size={[0, 199.49]}>
         <Img
           sprite={lang === 'is' ? 'Á hvaða forsendum verða leikmennirnir dæmdir_' : 'Which metrics will the players be judged on_'}
           preserve
@@ -172,7 +175,7 @@ export function MetricSelection() {
             <Img pos={c.home} size={CARD_SIZE} scale={CARD_SCALE} sprite="EmptyField" />
             <MetricCard
               metric={c.metric}
-              label={t(c.label)}
+              label={t(METRIC_NAMES[c.metric])}
               caption={c.caption}
               pos={slot >= 0 ? SLOT_POS[slot] : c.home}
               dropId={slot >= 0 ? `slot${slot}` : undefined}
@@ -202,7 +205,7 @@ export function MetricSelection() {
       {drag && dragCard && (
         <DragGhost x={drag.x} y={drag.y} w={CARD_SIZE[0] * CARD_SCALE} h={CARD_SIZE[1] * CARD_SCALE}>
           <div style={{ position: 'absolute', left: 0, top: 0, width: CARD_SIZE[0], height: CARD_SIZE[1], transform: `scale(${CARD_SCALE})`, transformOrigin: '0 0' }}>
-            <MetricCardFace label={t(dragCard.label)} caption={dragCard.caption} />
+            <MetricCardFace label={t(METRIC_NAMES[dragCard.metric])} caption={dragCard.caption} />
           </div>
         </DragGhost>
       )}

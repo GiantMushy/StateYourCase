@@ -5,11 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
+import { reducedMotion } from '../shell/motion'
 import { useFrame } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
+import { ScriptLabel } from '../ui/ScriptLabel'
 import { Text } from '../ui/Text'
 import {
   BAR_CONTAINER_HEIGHT,
@@ -42,6 +44,25 @@ const CROWN_SILVER = '#E8EDF2FF'
 const CROWN_BOB_AMPLITUDE = 6
 const CROWN_BOB_SPEED = 2.5
 const LOSER_DIM_ALPHA = 0.5
+
+// Not in Unity: each phase is named in the middle of the screen, then lands with a shake.
+/** The callout pops in past full size and settles. */
+const CALLOUT_IN: Keyframe[] = [
+  { opacity: 0, scale: '0.55', easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+  { opacity: 1, scale: '1.08', offset: 0.65, easing: 'ease-in-out' },
+  { opacity: 1, scale: '1' },
+]
+/** …and punches out towards the player as the points land. */
+const CALLOUT_OUT: Keyframe[] = [
+  { opacity: 1, scale: '1', easing: 'cubic-bezier(0.3, 0, 0.8, 0.6)' },
+  { opacity: 0, scale: '1.35' },
+]
+/** Screen shake: a damped wobble, at most 14 units (a few pixels on a phone) and 0.5°. */
+const SHAKE: Keyframe[] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => {
+  const d = Math.pow(0.62, k) * (k === 0 || k === 8 ? 0 : 1)
+  const s = k % 2 ? 1 : -1
+  return { transform: `translate(${s * 14 * d}px, ${-s * 7 * d}px) rotate(${s * 0.5 * d}deg)` }
+})
 const PHASE_LABELS: Record<Exclude<Phase, 'metric1' | 'metric2'>, StringKey> = {
   votes: 'Score_group_votes',
   corruptions: 'Score_corruptions',
@@ -64,6 +85,62 @@ function setBarHeight(el: HTMLElement | null, h: number) {
   img.style.height = squash ? `${BAR_BORDER_SUM}px` : '100%'
   img.style.transformOrigin = 'bottom'
   img.style.transform = squash ? `scaleY(${h / BAR_BORDER_SUM})` : ''
+}
+
+/**
+ * What the bar colours mean (not in Unity): green is points from votes (the groups' votes and the
+ * DM's metric votes), red is points from corruptions (completed ones and points stolen by accusing).
+ * The swatches are the bars' own sprites.
+ */
+function BarKey() {
+  const t = useT()
+  const key = (sprite: string, label: string) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 22 }}>
+      <Rect flow size={[76, 52]}>
+        <Img sprite={sprite} sliced />
+      </Rect>
+      <Text flow size={[0, 64]} nowrap fontSize={60} color="#2F2F2FFF" style={{ width: 'auto' }}>
+        {label}
+      </Text>
+    </div>
+  )
+  return (
+    <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 648]} size={[0, 66]} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 80 }}>
+      {key('Group Score Bar', t('Score_key_votes'))}
+      {key('Corruption Score Bar', t('Score_key_corruptions'))}
+    </Rect>
+  )
+}
+
+const CALLOUT_SIZE = 125
+const CALLOUT_WIDTH = 880
+
+/**
+ * The phase callout's lettering. A name too wide for one line at full size ("Mælikvarði:
+ * Staðreyndir") breaks onto two (after a colon, else at the space nearest the middle) instead of
+ * shrinking. The label measures itself before the first paint, so the one-line try never shows.
+ */
+function Callout({ text }: { text: string }) {
+  const [lines, setLines] = useState<string[]>([text])
+  const measure = (width: number) => {
+    if (lines.length > 1 || width <= CALLOUT_WIDTH) return
+    const colon = text.indexOf(': ')
+    const spaces = [...text.matchAll(/ /g)].map((m) => m.index)
+    if (!spaces.length) return
+    const at = colon >= 0 ? colon + 1 : spaces.reduce((a, b) => (Math.abs(b - text.length / 2) < Math.abs(a - text.length / 2) ? b : a))
+    setLines([text.slice(0, at).trim(), text.slice(at).trim()])
+  }
+  const pitch = CALLOUT_SIZE * 1.05
+  return lines.map((line, i) => (
+    <ScriptLabel
+      key={i}
+      text={line}
+      pos={[0, ((lines.length - 1) / 2 - i) * pitch]}
+      maxWidth={CALLOUT_WIDTH}
+      fontSize={CALLOUT_SIZE}
+      onMeasure={lines.length === 1 ? measure : undefined}
+    />
+  ))
 }
 
 function Bar({ barRef, sprite, color }: { barRef: (el: HTMLDivElement | null) => void; sprite: string; color: string }) {
@@ -99,7 +176,6 @@ export function Scoreboard() {
     metrics: game.selectedMetrics,
   }))
   const showOld = round > 1
-  const [label, setLabel] = useState('')
   const [incrementers, setIncrementers] = useState<(string | null)[]>(() => rows.map(() => null))
   // Everyone tied for first: the crowned leaders, and the winners once the game is over.
   const [leaders, setLeaders] = useState<number[]>([])
@@ -156,23 +232,47 @@ export function Scoreboard() {
     })
   }, [rows])
 
+  // The phase callout (middle of the screen) and the shaking layer.
+  const shakeEl = useRef<HTMLDivElement>(null)
+  const calloutEl = useRef<HTMLDivElement>(null)
+  const calloutAnim = useRef<Animation | null>(null)
+  const [calloutText, setCalloutText] = useState('')
+  const callout = (text: string | null) => {
+    const el = calloutEl.current
+    if (!el) return
+    calloutAnim.current?.cancel()
+    if (text) setCalloutText(text)
+    const reduced = reducedMotion()
+    calloutAnim.current = el.animate(
+      reduced ? [{ opacity: text ? 0 : 1 }, { opacity: text ? 1 : 0 }] : text ? CALLOUT_IN : CALLOUT_OUT,
+      { duration: text ? 300 : 200, fill: 'forwards' },
+    )
+  }
+  const impact = () => {
+    if (!reducedMotion()) shakeEl.current?.animate(SHAKE, { duration: 340 })
+  }
+  const calloutRef = useRef(callout)
+  calloutRef.current = callout
+  const impactRef = useRef(impact)
+  impactRef.current = impact
+
   useEffect(() => {
-    // Holding a finger or the mouse anywhere fast-forwards the animation.
-    const held = new Set<number>()
-    const down = (e: PointerEvent) => held.add(e.pointerId)
-    const up = (e: PointerEvent) => held.delete(e.pointerId)
-    const clear = () => held.clear()
-    window.addEventListener('pointerdown', down, true)
-    window.addEventListener('pointerup', up, true)
-    window.addEventListener('pointercancel', up, true)
-    window.addEventListener('blur', clear)
+    // A tap anywhere skips to the end (Unity: holding sped it up). Taps on the button still work.
+    let skipped = false
+    const skip = () => {
+      if (skipped) return
+      skipped = true
+      calloutAnim.current?.cancel()
+      calloutAnim.current = null
+      for (const a of shakeEl.current?.getAnimations() ?? []) a.cancel()
+    }
+    window.addEventListener('pointerdown', skip, true)
 
     const ctrl = new AbortController()
     runScoreboardAnimation(
       rows,
       {
         apply: (v) => applyRef.current(v),
-        setLabel,
         setIncrementers,
         phaseLabel: (phase) => {
           const t = tRef.current
@@ -180,8 +280,10 @@ export function Scoreboard() {
           const metric = metrics[phase === 'metric1' ? 0 : 1]
           return metric ? t('Score_metric', t(METRIC_NAMES[metric])) : ''
         },
+        callout: (text) => calloutRef.current(text),
+        impact: () => impactRef.current(),
       },
-      () => held.size > 0,
+      () => skipped,
       ctrl.signal,
     ).then(() => {
       if (ctrl.signal.aborted) return
@@ -192,10 +294,7 @@ export function Scoreboard() {
     })
     return () => {
       ctrl.abort()
-      window.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('pointerup', up, true)
-      window.removeEventListener('pointercancel', up, true)
-      window.removeEventListener('blur', clear)
+      window.removeEventListener('pointerdown', skip, true)
     }
   }, [rows, metrics, gameOver])
 
@@ -207,10 +306,11 @@ export function Scoreboard() {
     for (const crown of crownRefs.current) if (crown) crown.style.transform = `translateY(${-offset}px)`
   }, leaders.length > 0)
 
-  // Once the game is over the caption names the winners (in the current language).
+  // Once the game is over the caption names the winners (in the current language). While the
+  // scores come in it stays empty: each phase is named by the callout in the middle instead.
   const caption = winners.length
     ? t(winners.length > 1 ? 'Score_tie_wins' : 'Score_wins', listNames(lang, winners.map((i) => rows[i].player.name)))
-    : label
+    : ''
 
   const onRoundButton = () => {
     if (!gameOver) playTransition(t('Transition_round', round + 1), 'nextRound', startNextRound)
@@ -219,97 +319,108 @@ export function Scoreboard() {
 
   return (
     <Screen>
-      <Rect pos={[0, 750]} size={[1108, 215]} scale={0.8}>
-        <Img size={header.size} sprite={header.sprite} preserve />
-      </Rect>
-      {/* Shrinks to fit when a tie names several winners. */}
-      <Text a={[0, 0.5, 1, 0.5]} pos={[0, 602]} size={[0, 119.73]} auto={[40, 75]} color="#282828FF">
-        {caption}
-      </Text>
+      {/* Everything shakes together when a phase's points land. */}
+      <div ref={shakeEl} style={{ position: 'absolute', inset: 0 }}>
+        {/* Header, key and caption are spread a little from Unity's (header 750, caption 602) to fit the key.
+            The caption only names the winners (Unity also named each phase there). */}
+        <Rect pos={[0, 785]} size={[1108, 215]} scale={0.8}>
+          <Img size={header.size} sprite={header.sprite} preserve />
+        </Rect>
+        <BarKey />
+        {/* Shrinks to fit when a tie names several winners. */}
+        <Text a={[0, 0.5, 1, 0.5]} pos={[0, 572]} size={[0, 119.73]} auto={[40, 75]} color="#282828FF">
+          {caption}
+        </Text>
 
-      {/* Marker lines every 50 points, labelled every 100 (CanvasGroup alpha 0.5). */}
-      <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]} style={{ opacity: 0.5 }}>
-        {Array.from({ length: 11 }, (_, k) => {
-          const value = k * MARKER_STEP
-          return (
-            <Rect key={k} a={[0.5, 0, 0.5, 0]} pivot={[0.5, 0]} pos={[0, k * MARKER_PITCH]} size={[800, MARKER_LINE_HEIGHT]}>
-              <Img sprite="Line 20_0" />
-              {LABELLED_MARKERS.includes(value) && (
-                <Text a={[1, 0.5, 1, 0.5]} pos={[-52.97, -20]} size={[105.93, 50]} fontSize={50} color="#414141FF" align="TopRight">
-                  {value}
-                </Text>
-              )}
-            </Rect>
-          )
-        })}
-      </Rect>
+        {/* Marker lines every 50 points, labelled every 100 (CanvasGroup alpha 0.5). */}
+        <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]} style={{ opacity: 0.5 }}>
+          {Array.from({ length: 11 }, (_, k) => {
+            const value = k * MARKER_STEP
+            return (
+              <Rect key={k} a={[0.5, 0, 0.5, 0]} pivot={[0.5, 0]} pos={[0, k * MARKER_PITCH]} size={[800, MARKER_LINE_HEIGHT]}>
+                <Img sprite="Line 20_0" />
+                {LABELLED_MARKERS.includes(value) && (
+                  <Text a={[1, 0.5, 1, 0.5]} pos={[-52.97, -20]} size={[105.93, 50]} fontSize={50} color="#414141FF" align="TopRight">
+                    {value}
+                  </Text>
+                )}
+              </Rect>
+            )
+          })}
+        </Rect>
 
-      {/* Player columns (HorizontalLayoutGroup: left pad 100, spacing 25, bottom pad 4). */}
-      <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]}>
-        {rows.map((row, i) => (
-          <Rect
-            key={row.player.id}
-            a={[0, 0, 0, 0]}
-            pivot={[0, 0]}
-            pos={[COLUMN_X0 + i * COLUMN_PITCH, 4]}
-            size={[90, 1100]}
-            style={{ opacity: winners.length > 0 && !winners.includes(i) ? LOSER_DIM_ALPHA : 1 }}
-          >
-            {showOld && <Bar barRef={(el) => void (cols.current[i].old = el)} sprite="Group Score Bar" color={OLD_COLORS[i]} />}
-            <Bar barRef={(el) => void (cols.current[i].group = el)} sprite="Group Score Bar" color="#FFFFFFFF" />
-            <Bar barRef={(el) => void (cols.current[i].corr = el)} sprite="Corruption Score Bar" color="#FFFFFFFF" />
-            <div ref={(el) => void (cols.current[i].score = el)} style={{ position: 'absolute', left: 0, width: 90, height: SCORE_HEIGHT, bottom: 0 }}>
-              <Text fontSize={50} color="#2F2F2FFF" align="Top">
-                <span ref={(el) => void (cols.current[i].total = el)} />
-              </Text>
-              {leaders.includes(i) && (
-                <div ref={(el) => void (crownRefs.current[i] = el)} style={{ position: 'absolute', inset: 0 }}>
-                  <Rect a={[0, 1, 0, 1]} pos={CROWN_POS[i]} size={[512, 512]} scale={0.2} rot={15.336}>
-                    <Img sprite="crown" color={leaders.length > 1 ? CROWN_SILVER : CROWN_GOLD} />
-                  </Rect>
-                </div>
-              )}
-            </div>
-            {/* Score Incrementer: "+N" / "-N", visible only while this row animates. */}
-            <div
-              ref={(el) => void (cols.current[i].incrementer = el)}
-              style={{ position: 'absolute', left: (90 - 167.01) / 2, width: 167.01, height: SCORE_HEIGHT, bottom: 0, visibility: incrementers[i] ? 'visible' : 'hidden' }}
+        {/* Player columns (HorizontalLayoutGroup: left pad 100, spacing 25, bottom pad 4). */}
+        <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]}>
+          {rows.map((row, i) => (
+            <Rect
+              key={row.player.id}
+              a={[0, 0, 0, 0]}
+              pivot={[0, 0]}
+              pos={[COLUMN_X0 + i * COLUMN_PITCH, 4]}
+              size={[90, 1100]}
+              style={{ opacity: winners.length > 0 && !winners.includes(i) ? LOSER_DIM_ALPHA : 1 }}
             >
-              <Text a={STRETCH} rot={349.163} fontSize={50} color="#2F2F2FFF" align="TopRight">
-                {incrementers[i] ?? ''}
-              </Text>
-            </div>
-          </Rect>
-        ))}
-      </Rect>
+              {showOld && <Bar barRef={(el) => void (cols.current[i].old = el)} sprite="Group Score Bar" color={OLD_COLORS[i]} />}
+              <Bar barRef={(el) => void (cols.current[i].group = el)} sprite="Group Score Bar" color="#FFFFFFFF" />
+              <Bar barRef={(el) => void (cols.current[i].corr = el)} sprite="Corruption Score Bar" color="#FFFFFFFF" />
+              <div ref={(el) => void (cols.current[i].score = el)} style={{ position: 'absolute', left: 0, width: 90, height: SCORE_HEIGHT, bottom: 0 }}>
+                <Text fontSize={50} color="#2F2F2FFF" align="Top">
+                  <span ref={(el) => void (cols.current[i].total = el)} />
+                </Text>
+                {leaders.includes(i) && (
+                  <div ref={(el) => void (crownRefs.current[i] = el)} style={{ position: 'absolute', inset: 0 }}>
+                    <Rect a={[0, 1, 0, 1]} pos={CROWN_POS[i]} size={[512, 512]} scale={0.2} rot={15.336}>
+                      <Img sprite="crown" color={leaders.length > 1 ? CROWN_SILVER : CROWN_GOLD} />
+                    </Rect>
+                  </div>
+                )}
+              </div>
+              {/* Score Incrementer: "+N" / "-N", visible only while this row animates. */}
+              <div
+                ref={(el) => void (cols.current[i].incrementer = el)}
+                style={{ position: 'absolute', left: (90 - 167.01) / 2, width: 167.01, height: SCORE_HEIGHT, bottom: 0, visibility: incrementers[i] ? 'visible' : 'hidden' }}
+              >
+                <Text a={STRETCH} rot={349.163} fontSize={50} color="#2F2F2FFF" align="TopRight">
+                  {incrementers[i] ?? ''}
+                </Text>
+              </div>
+            </Rect>
+          ))}
+        </Rect>
 
-      {/* Rotated player names (not dimmed: they live outside the column CanvasGroups). */}
-      <Rect a={[0, 0.5, 1, 0.5]} pos={[0, -560.66]} size={[0, 178.68]}>
-        {rows.map((row, i) => (
-          <Text
-            key={row.player.id}
-            a={[0, 1, 0, 1]}
-            pos={[145 + i * COLUMN_PITCH, -90]}
-            size={[150, 100]}
-            rot={70}
-            font="Liberation"
-            bold
-            fontSize={36}
-            color="#282728FF"
-            align="Right"
-          >
-            {row.player.name}
-          </Text>
-        ))}
-      </Rect>
+        {/* Rotated player names (not dimmed: they live outside the column CanvasGroups). */}
+        <Rect a={[0, 0.5, 1, 0.5]} pos={[0, -560.66]} size={[0, 178.68]}>
+          {rows.map((row, i) => (
+            <Text
+              key={row.player.id}
+              a={[0, 1, 0, 1]}
+              pos={[145 + i * COLUMN_PITCH, -90]}
+              size={[150, 100]}
+              rot={70}
+              font="Liberation"
+              bold
+              fontSize={36}
+              color="#282728FF"
+              align="Right"
+            >
+              {row.player.name}
+            </Text>
+          ))}
+        </Rect>
 
-      <Button3D
-        pos={[0, -750]}
-        size={[750, 200]}
-        label={t(gameOver ? 'New_game' : 'Next_round')}
-        text={{ margin: [50.093, 0, 46.515, 0] }}
-        onClick={onRoundButton}
-      />
+        <Button3D
+          pos={[0, -750]}
+          size={[750, 200]}
+          label={t(gameOver ? 'New_game' : 'Next_round')}
+          text={{ margin: [50.093, 0, 46.515, 0] }}
+          onClick={onRoundButton}
+        />
+
+        {/* The phase being added, big in the middle of the screen (hidden between phases). */}
+        <Rect ref={calloutEl} pos={[0, 120]} size={[979, 320]} style={{ opacity: 0, pointerEvents: 'none' }}>
+          <Callout key={calloutText} text={calloutText} />
+        </Rect>
+      </div>
     </Screen>
   )
 }

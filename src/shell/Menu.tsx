@@ -35,7 +35,7 @@ const ROW_HEIGHT = 175
 
 const SETTINGS: { key: SettingKey; label: StringKey }[] = [
   { key: 'metrics', label: 'Setting_metrics' },
-  { key: 'secretObjectives', label: 'Setting_secret_obj' },
+  { key: 'corruptions', label: 'Setting_corruptions' },
   { key: 'dmShuffle', label: 'Setting_dm_shuffle' },
 ]
 /** Thumb flip: hop, spin half a turn (always clockwise) and land with a little overshoot. */

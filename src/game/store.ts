@@ -37,7 +37,7 @@ export interface TopicChoice {
 /** Menu → Settings toggles. Not in Unity; they persist across games. */
 export interface Settings {
   metrics: boolean
-  secretObjectives: boolean
+  corruptions: boolean
   dmShuffle: boolean
 }
 export type SettingKey = keyof Settings
@@ -156,9 +156,9 @@ export const useGame = create<Store>()(
       get().startMutex(dmPlayer().name, 'I am ', 'Voting')
     }
 
-    /** Secret Objectives off: nobody is dealt a corruption. */
+    /** Corruptions off: nobody is dealt a corruption. */
     const dealCorruptions = (s: Store) => {
-      if (s.settings.secretObjectives) M.assignCorruptionsToPlayers(s.game)
+      if (s.settings.corruptions) M.assignCorruptionsToPlayers(s.game)
       else M.clearPlayerCorruptions(s.game)
     }
 
@@ -172,7 +172,7 @@ export const useGame = create<Store>()(
       gameMode: 'Local',
       ownedPacks: ['Default'],
       game: M.createGameData(loadTopics(), loadCorruptions()),
-      settings: { metrics: true, secretObjectives: true, dmShuffle: false },
+      settings: { metrics: true, corruptions: true, dmShuffle: false },
       settingsLocked: false,
 
       nextPlayerId: 0,
@@ -286,8 +286,8 @@ export const useGame = create<Store>()(
 
       startCorruptionSequence: () => {
         const g = get().game
-        // Secret Objectives off: no handout, straight to the DM.
-        const order = get().settings.secretObjectives ? M.nonDmPlayers(g).map((p) => p.id) : []
+        // Corruptions off: no handout, straight to the DM.
+        const order = get().settings.corruptions ? M.nonDmPlayers(g).map((p) => p.id) : []
         set((s) => {
           s.corruptionOrder = order
           s.corruptionIndex = 0

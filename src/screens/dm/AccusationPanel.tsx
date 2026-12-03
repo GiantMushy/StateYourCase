@@ -1,6 +1,6 @@
 // Accusation sub-panel of the DM screen (Unity AccusationController), also the body of the
 // Accusations screen. Steps: pick the accusing player → pick the accused (only they stay red) →
-// a popup shows the accused's secret objective so the DM can judge the guess, Correct/Incorrect
+// a popup shows the accused's corruption so the DM can judge the guess, Correct/Incorrect
 // (Unity: two buttons under the list, judged from memory). Clicking the accuser again cancels;
 // the popup's ✕ (or a tap beside it) goes back to choosing the accused. Each player may accuse
 // once per round (Player.hasAccused disables their button).
@@ -131,8 +131,8 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
 }
 
 /**
- * The DM's check: who accuses whom, the accused's secret objective (the same card as on the DM
- * screen, read-only) and what each answer is worth. Correct needs an objective to have guessed.
+ * The DM's check: who accuses whom, the accused's corruption (the same card as on the DM
+ * screen, read-only) and what each answer is worth. Correct needs a corruption to have guessed.
  */
 function AccusationCheck({ accuser, target, onCancel, onResolve }: {
   accuser: Player

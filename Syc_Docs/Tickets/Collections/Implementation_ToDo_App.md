@@ -9,10 +9,10 @@ https://docs.google.com/spreadsheets/d/1YMnKtxNFHG88mgbRSWBU9s8em6CutA3EP35WQztg
 
 | Status | Count |
 |---|---|
-| Not started | 26 |
+| Not started | 22 |
 | Completed (not yet tested) | 6 |
-| Completed & Tested | 20 |
-| Veto'd | 10 |
+| Completed & Tested | 23 |
+| Veto'd | 11 |
 | Out of Scope | 3 |
 
 ## Overlapping items
@@ -23,9 +23,9 @@ Several rows ask for the same thing. They should be decided and marked together.
 |---|---|
 | 2, 50, 81 | Rulebook. It's a single English image; rebuilding it as text fixes all three. |
 | 25, 59 | The "1" / "2" numbers on the metric slots |
-| 28 (open), 38 (done) | Scoreboard pacing |
+| 28, 38 (both done) | Scoreboard pacing |
 | 34, 84, 86 (and 24, done) | Points and round count with 3 players |
-| 37, 57 | Debate Time hand-over between groups |
+| 37, 57 (both done) | Debate Time hand-over between groups |
 | 82, 58 (out of scope) | See-through boxes on Assign Positions |
 | 87, 88, 89, 62 | Store: paid packs, App Store, Google Play, Android |
 
@@ -97,26 +97,12 @@ Toto · No description in the sheet
   - Is there a time limit, or a "Done accusing" button?
   - Is it still one accusation per player per round, with the same wrong-guess penalty (−20)?
 
-#### Row 92 · P0 Bug · Change teams or the DM mid-game without restarting
-Toto
-- **Wanted:** Let players switch teams or change who's DM partway through a game, without starting a new game and losing everyone's points.
-- **UX questions:**
-  - Where is the button: on the Scoreboard before "Next round", in the menu, or both?
-  - Only between rounds, or also mid-round?
-  - Can players also be added or removed? If so, does a new player start at 0?
-  - Points are stored per player. Should a player keep their points when they move to another team? (I assume yes.)
-
 ### P1
-
-#### Row 28 · P1 Bug · Slow down the scoreboard
-Toto · Overlaps row 38 (done)
-- **Wanted:** The scoreboard should give people time to read each line ("+35 for Comedy" and so on) and see where the points go.
-- **UX questions:**
-  - Row 38 already slowed it down and added hold-to-speed-up. Was row 28 filed before that, and is it still too fast? If so, how much slower: a fixed pause per line?
-  - Should players tap to advance each step instead?
 
 #### Row 31 · P1 Feature · Animation for Shuffle / Everyone Solo on Assign Groups
 Oliver
+- **Status: built on `UX_Bugfixes_03.12.26`, not yet tested.**
+- **What was done:** After Shuffle or All Solo, each player card flies from where it was to its new place on a spring (the screen transitions' motion), one after another from the top. Group frames change at once; the cards travel into them. Reduced-motion settings skip it.
 - **Wanted:** When you press Shuffle or Everyone Solo on Assign Groups, the players jump to their new groups instantly. Animate them moving instead.
 - **UX questions:**
   - Should the player cards fly to their new groups (staggered, like the screen transitions)? Or is Oliver designing something specific?
@@ -130,15 +116,6 @@ Toto · Related to rows 24, 84 and 86
   - If it should be higher, which lever: more points, a lower win score for 3 players (e.g. 300), or more rounds?
   - If the DM never rotates (row 86), the DM can't score at all in a 3-player game. Is that OK?
 
-#### Row 37 · P1 Bug · Debate Time: moving from one player/group to the next
-Toto · Same topic as row 57
-- **Wanted:** Fix or redesign how Debate Time moves from the first group to the second and third.
-  - Since this was filed, the timer has become a cassette deck: the finished group's tape ejects and the next one drops in, with a rack showing who's up next.
-  - This may already be solved; it needs a re-test.
-- **UX questions:**
-  - Does the cassette deck fix it? If not, what still feels wrong?
-  - When the timer reaches 0, should it move on automatically (as now), or wait for the DM to press Play for the next group?
-
 #### Row 50 · P1 Feature · Rebuild the rulebook as text and icons
 Toto · Fixes rows 2 and 81
 - **Status: built on `Toto_Workspace`, not yet tested** (see row 2).
@@ -150,6 +127,8 @@ Toto · Fixes rows 2 and 81
 
 #### Row 52 · P1 Feature · Metric screen wording: DM may keep the metrics secret
 All · Dev note: "????"
+- **Status: built on `UX_Bugfixes_03.12.26`, not yet tested.**
+- **What was done:** The note now comes first, above the header, reworded so it reads as a lead-in: "You decide whether to tell the players which metrics you pick." / "Þú ræður hvort þú segir leikmönnunum hvaða mælikvarða þú velur." The header art is unchanged.
 - **Wanted:** On Metric Selection, the header asks "Which metrics will the players be judged on?" and the line below adds "You can choose whether or not you share this with the players". A DM reading aloud only learns they could have kept it secret after already reading it out. Put the "you decide whether to share" message first.
 - **UX questions:**
   - Should the "share it or keep it to yourself" note move above the header, or replace it?
@@ -157,16 +136,13 @@ All · Dev note: "????"
 
 #### Row 54 · P1 Feature · More party-like metric words
 All · Dev note: "????"
+- **Status: built on `UX_Bugfixes_03.12.26`, not yet tested.**
+- **What was done:** Funny, Creative, On Topic, Facts, Passion. Icelandic (my translation, needs a read-through): Fyndni, Skapandi, Við efnið, Staðreyndir, Ástríða. They show on Metric Selection, the DM's vote and the scoreboard; the scoring is unchanged.
 - **Wanted:** Rename the metrics to fun party words. The suggested set is Funny, Creative, On Topic, Facts, Passion.
   - The current set is Comedy, Creativity, On Topic, Factual, Enthusiasm, so the real changes are Comedy→Funny, Factual→Facts and Enthusiasm→Passion.
 - **UX questions:**
   - Final English list, and the Icelandic words for each?
   - Just rename, or also add or swap metrics?
-
-#### Row 57 · P1 Feature · Debate Time: the next group slides in from the left
-Toto · Same topic as row 37
-- **Wanted:** When the timer runs out, the next group slid in sideways, which looked bad. The ticket asked for a quick fix then and the cassette tape idea later. The cassette deck has since been built.
-- **UX questions:** Same as row 37. Can this be closed once the cassette deck has been tested?
 
 #### Row 90 · P1 Feature · Fix the frame rate
 Toto
@@ -205,6 +181,8 @@ All · Fixed by row 50
 
 #### Row 82 · P2 Feature · Assign Positions: solid boxes, not see-through
 All · Same as row 58 (Out of Scope in Unity)
+- **Status: built on `UX_Bugfixes_03.12.26`, not yet tested.** Covers row 58 too.
+- **What was done:** Light teal (chosen from a mock-up on 2026-12-03). The group frames on both Assign Positions and Assign Groups are filled; the player rows were already solid. Assign Groups' empty group at the bottom is now a dashed box with a "+" and no fill (it fills while a card hovers over it); it no longer has its own name field. Shuffle / All Solo keep the list's scroll position. Topic Selection's topic box got the same solid fill (requested 2026-12-03).
 - **Wanted:** My reading: on Assign Positions, the group boxes (or the player name boxes inside them) should be solid instead of see-through. That was out of scope in Unity, but it's easy in the new app.
 - **UX questions:**
   - Did I read this right? Which boxes: the group containers, the player rows, or both?
@@ -212,6 +190,7 @@ All · Same as row 58 (Out of Scope in Unity)
 
 #### Row 83 · P2 Feature · Allow numbers in group and player names
 All · Dev note: "Do we want to allow digits?"
+- **Status: checked 2026-12-03: works.** The name fields filter no characters, so digits are accepted in player and group names (only the 12-character limit applies). Tried "007" and "R2D2" in the browser.
 - **Wanted:** Players couldn't type digits in group or player names. Unity's name field blocked them. The new app doesn't seem to filter characters, so this may already work. Needs a check on a phone.
 - **UX questions:**
   - Allow digits? (I'd say yes.)
@@ -222,7 +201,7 @@ Bjarki
 - **Wanted:** Today, the game ends after 3 rounds or when someone reaches 500, whichever comes first. The ticket suggests playing until someone reaches 500, usually 3 to 4 rounds, capped at 5.
 - **UX questions:**
   - Keep "3 rounds or 500", or switch to "first to 500, max 5 rounds"?
-  - Should the round count be a setting in the menu, next to Metrics / Secret Obj / DM Shuffle?
+  - Should the round count be a setting in the menu, next to Metrics / Corruptions / DM Shuffle?
 
 ### P3
 
@@ -266,6 +245,9 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | Row | Pri | Item |
 |---|---|---|
 | 3 | P0 Bug | Audio toggle hidden from settings (easy to bring back) |
+| 28 | P1 Bug | Scoreboard pace (confirmed fixed 2026-12-03) |
+| 37 | P1 Bug | Debate Time hand-over between groups: the cassette deck (confirmed fixed 2026-12-03) |
+| 57 | P1 Feature | Debate Time: the next group no longer slides in sideways (same fix as row 37) |
 | 4 | P0 Bug | Assign Positions no longer squished after going back |
 | 5 | P0 Bug | With only two teams, only the DM votes |
 | 6 | P0 Bug | Scoreboard fixed |
@@ -279,7 +261,7 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | 24 | P1 Bug | Metric points doubled when there are only two teams |
 | 26 | P1 Feature | Objectives taken by an accusation show "Points Stolen" |
 | 36 | P1 Feature | "I'm done" button text |
-| 38 | P1 Feature | Scoreboard slower; hold to speed it up |
+| 38 | P1 Feature | Scoreboard slower; hold to speed it up (since 2026-12-03: each phase is called out mid-screen and lands with a shake; a tap skips to the end) |
 | 44 | P2 Bug | Betrayal corruptions are visible and work in this game |
 | 48 | P2 Feature | Players can't vote for themselves |
 | 55 | P2 Feature | No leftover corruption title when you have no corruption |
@@ -303,3 +285,4 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | 60 | P3 Feature | Veto'd | Assign Positions scrolls far too far | Non-issue; the new app also only scrolls until the last team reaches mid-screen |
 | 64 | P3 Feature | Veto'd | Drop the local/online explanation text | Keep it |
 | 65 | P3 Feature | Veto'd | Skip the "Hand the phone to the DM" screen | Keep it (dummy-proofing) |
+| 92 | P0 Bug | Veto'd | Change teams or the DM mid-game without restarting | Teams stay fixed for the whole game; the DM can already change each round with DM Shuffle (decided 2026-12-03) |

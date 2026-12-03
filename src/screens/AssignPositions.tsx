@@ -9,6 +9,7 @@ import { useLang, useT } from '../i18n'
 import { BackButton } from '../ui/BackButton'
 import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
+import { FrameLayers } from '../ui/GroupFrame'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
 import { useStage } from '../ui/Stage'
@@ -81,7 +82,7 @@ function GroupCard({ group, players, positionLabel, onSwap }: { group: Group; pl
   const height = NAME_ROW_H + players.length * (ROW_SPACING + NAME_ROW_H) + PAD_BOTTOM
   return (
     <Rect flow size={[880, height]} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: ROW_SPACING }}>
-      <Img sprite="Button Border Pressed Square" color="#282828FF" sliced spritePpu={180} />
+      <FrameLayers />
       <Rect flow size={[879.61, NAME_ROW_H]}>
         <Text a={[0, 0, 0, 1]} pos={[217.97, 0]} size={[435.93, 0]} fontSize={55} color="#282828FF" align="TopLeft" margin={[25.503, 19.224, 0, 0]}>
           {group.name}

@@ -1,7 +1,7 @@
 // "Any objections?" (not in Unity): after the last group's debate, before voting, the DM takes
 // the accusations: the same panel as the DM screen's Accusation tab (still there for objections
 // raised mid-debate), with no time limit. Back returns to the finished DM screen, e.g. to mark
-// an objective the DM missed; Next starts the voting.
+// a corruption the DM missed; Next starts the voting.
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import { useT } from '../i18n'
