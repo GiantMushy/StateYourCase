@@ -87,6 +87,21 @@ for udid, name in best.values(): print(udid, name)
 ')
 fi
 
+# Stops a clip's recorder: SIGINT lets simctl finish the file, but it has ignored it (iPhone 17),
+# and an unbounded wait then hung the whole run. So wait up to 5 s, then kill it, and note the clip
+# (in $DIR, the caller's) as failed.
+stop_rec() {
+  local pid=$1 clip=$2
+  kill -INT "$pid" 2>/dev/null || true
+  for _ in $(seq 1 25); do
+    kill -0 "$pid" 2>/dev/null || { wait "$pid" 2>/dev/null || true; return 0; }
+    sleep 0.2
+  done
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  echo "$clip" >>"$DIR/clips-failed.txt"
+}
+
 run_one() {
   local U=$1 NAME=$2 DIR=$OUT/$2 WAS
   WAS=$(xcrun simctl list devices | grep "$U" | grep -c Booted || true)
@@ -120,7 +135,7 @@ run_one() {
             xcrun simctl io "$U" recordVideo --codec=h264 --force "$DIR/$clip.mp4" >/dev/null 2>&1 &
             rec=$! ;;
           *"[tour] "*" moved"*)
-            if [ -n "$rec" ]; then sleep 0.4; kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; rec=; fi ;;
+            if [ -n "$rec" ]; then sleep 0.4; stop_rec "$rec" "$clip"; rec=; fi ;;
         esac
       done < <(sed -n "$((seen + 1)),${lines}p" "$LOG")
       seen=$lines
@@ -128,7 +143,7 @@ run_one() {
     sleep 0.2
   done
   kill $LPID 2>/dev/null || true
-  [ -z "$rec" ] || { kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; }
+  [ -z "$rec" ] || stop_rec "$rec" "$clip"
   xcrun simctl terminate "$U" "$BUNDLE" 2>/dev/null || true
   [ "$WAS" = 1 ] || xcrun simctl shutdown "$U" 2>/dev/null || true
   local shots
@@ -148,9 +163,11 @@ run_one() {
         (cd "$base" && ls *.jpg | sort | xargs "$OUT/sheet" "$base-film.png" 150 10) 2>/dev/null || true
     done
   fi
-  echo "$NAME: $shots screenshots, $clips clips$([ -n "$done" ] || echo ', TIMED OUT')"
+  local failed=
+  [ -s "$DIR/clips-failed.txt" ] && failed=", clips that didn't stop: $(tr '\n' ' ' <"$DIR/clips-failed.txt")"
+  echo "$NAME: $shots screenshots, $clips clips$failed$([ -n "$done" ] || echo ', TIMED OUT')"
 }
-export -f run_one
+export -f run_one stop_rec
 export OUT APP BUNDLE TIMEOUT
 
 echo "$DEVICES" | xargs -P "$PARALLEL" -L 1 bash -c 'run_one "$0" "$1"' | tee "$OUT/summary.txt"
