@@ -4,11 +4,15 @@
 # Builds the screen-tour app (VITE_TOUR=1, see src/dev/tour.ts), runs it on every installed
 # iPhone/iPad model (newest runtime of each) plus any "iPhone 13" simulator, and saves a
 # screenshot of every screen and of a held 3D button to test-results/ios-smoke/<device>/, with a
-# contact sheet per device (sheet.png). Look through the sheets before archiving.
+# contact sheet per device (sheet.png). It also records each of the tour's animations (screen
+# transitions, title cards, the Assign Groups fly-in, the score reveal) as a clip (NN-name.mp4:
+# step through it frame by frame in QuickTime), cut into a film strip (NN-name-film.png) when
+# ffmpeg is installed (brew install ffmpeg). Look through the sheets and clips before archiving.
 #
 #   npm run ios:smoke                 all models (two simulators at a time)
 #   npm run ios:smoke -- <udid> ...   just these simulators
 #   npm run ios:smoke -- "iPhone 13" "iPad Air 13-inch (M3)"   these models (created if missing)
+#   SMOKE_PARALLEL=1 SMOKE_TIMEOUT=900 npm run ios:smoke ...    one at a time, 15 min each
 #
 # CI runs it on a GitHub macOS runner: .github/workflows/ios-smoke.yml (see docs/ios-cloud.md).
 #
@@ -19,6 +23,9 @@ ROOT=$PWD
 OUT=$ROOT/test-results/ios-smoke
 APP=$OUT/DerivedData/Build/Products/Debug-iphonesimulator/App.app
 BUNDLE=com.angrypuffingames.stateyourcase
+# Simulators at a time, and how long one may take for the whole tour (seconds).
+PARALLEL=${SMOKE_PARALLEL:-2}
+TIMEOUT=${SMOKE_TIMEOUT:-600}
 mkdir -p "$OUT"
 
 restore() {
@@ -94,8 +101,8 @@ run_one() {
   : >"$LOG"
   xcrun simctl launch --console-pty --terminate-running-process "$U" "$BUNDLE" >"$LOG" 2>&1 &
   local LPID=$!
-  local start=$SECONDS seen=0 done=
-  while [ -z "$done" ] && [ $((SECONDS - start)) -lt 240 ]; do
+  local start=$SECONDS seen=0 done= rec=
+  while [ -z "$done" ] && [ $((SECONDS - start)) -lt "$TIMEOUT" ]; do
     local lines
     lines=$(wc -l <"$LOG")
     if [ "$lines" -gt "$seen" ]; then
@@ -106,6 +113,14 @@ run_one() {
             local tag
             tag=$(echo "$line" | sed -E 's/.*\[tour\] ([0-9]+) ([a-z-]+) (shown|pressed).*/\1-\2-\3/')
             xcrun simctl io "$U" screenshot "$DIR/$tag.png" >/dev/null 2>&1 ;;
+          *"[tour] "*" ready"*)
+            # An animation follows in 1.5 s: start recording it.
+            local clip
+            clip=$(echo "$line" | sed -E 's/.*\[tour\] ([0-9]+) ([a-z-]+) ready.*/\1-\2/')
+            xcrun simctl io "$U" recordVideo --codec=h264 --force "$DIR/$clip.mp4" >/dev/null 2>&1 &
+            rec=$! ;;
+          *"[tour] "*" moved"*)
+            if [ -n "$rec" ]; then sleep 0.4; kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; rec=; fi ;;
         esac
       done < <(sed -n "$((seen + 1)),${lines}p" "$LOG")
       seen=$lines
@@ -113,15 +128,30 @@ run_one() {
     sleep 0.2
   done
   kill $LPID 2>/dev/null || true
+  [ -z "$rec" ] || { kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; }
   xcrun simctl terminate "$U" "$BUNDLE" 2>/dev/null || true
   [ "$WAS" = 1 ] || xcrun simctl shutdown "$U" 2>/dev/null || true
   local shots
   shots=$(ls "$DIR"/*.png 2>/dev/null | wc -l | tr -d ' ')
   (cd "$DIR" && ls *-shown.png 2>/dev/null | sort -n | xargs "$OUT/sheet" sheet.png 300 8) 2>/dev/null || true
-  echo "$NAME: $shots screenshots$([ -n "$done" ] || echo ', TIMED OUT')"
+  # Film strips: 20 frames a second from just before each animation starts (the clip begins 1.5 s
+  # early); the score reveal is longer.
+  local clips
+  clips=$(ls "$DIR"/*.mp4 2>/dev/null | wc -l | tr -d ' ')
+  if command -v ffmpeg >/dev/null; then
+    for clip in "$DIR"/*.mp4; do
+      [ -e "$clip" ] || continue
+      local base=${clip%.mp4} len=3.5
+      case "$base" in *reveal) len=9.5 ;; esac
+      rm -rf "$base"; mkdir -p "$base"
+      ffmpeg -loglevel error -ss 1.0 -t "$len" -i "$clip" -vf "fps=20,scale=270:-2" "$base/%03d.jpg" &&
+        (cd "$base" && ls *.jpg | sort | xargs "$OUT/sheet" "$base-film.png" 150 10) 2>/dev/null || true
+    done
+  fi
+  echo "$NAME: $shots screenshots, $clips clips$([ -n "$done" ] || echo ', TIMED OUT')"
 }
 export -f run_one
-export OUT APP BUNDLE
+export OUT APP BUNDLE TIMEOUT
 
-echo "$DEVICES" | xargs -P 2 -L 1 bash -c 'run_one "$0" "$1"' | tee "$OUT/summary.txt"
+echo "$DEVICES" | xargs -P "$PARALLEL" -L 1 bash -c 'run_one "$0" "$1"' | tee "$OUT/summary.txt"
 echo "Contact sheets: $OUT/<device>/sheet.png"

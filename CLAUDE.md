@@ -168,8 +168,18 @@ Original C# lives in `../Partyament/Assets/Scripts`.
 **Before any TestFlight build, run `npm run ios:smoke`** (`scripts/ios-smoke.sh`): it builds a
 screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on every installed iPhone/iPad model and
 an iPhone 13, and saves each screen plus a held 3D button to `test-results/ios-smoke/<device>/`
-(with a `sheet.png` contact sheet). Review the sheets, then play a round on a simulator by hand.
-Without a Mac, run it and the TestFlight upload on GitHub's macOS runners: see `docs/ios-cloud.md`.
+(with a `sheet.png` contact sheet). The tour ends with its animations (forward/back transitions,
+the Assign Groups fly-in, the score reveal, the next-round and new-game title cards), each
+recorded as a clip (`NN-name.mp4`, plus a film strip when ffmpeg is installed). Review the sheets
+and clips, then play a round on a simulator by hand. `SMOKE_PARALLEL` / `SMOKE_TIMEOUT` set how
+many simulators run at once and how long each may take. Without a Mac, run it and the TestFlight
+upload on GitHub's macOS runners: see `docs/ios-cloud.md`.
+
+**Android:** `node scripts/android-smoke.mjs` (Windows or macOS, with an emulator running) does the
+same on Android: it runs the tour once per display profile (by default Samsung Galaxy S24, S24
+Ultra at WQHD+, A05, Z Fold6 cover screen and Tab S9, set with `wm size` / `wm density`), with
+device screenshots, every 3D button's box (`buttons.json`) and each animation recorded on the device
+and cut into a film strip, in `test-results/android-smoke/<profile>/`.
 
 `npm test` covers the rules in `model.ts`, the voting ballot logic and the transition curves. `npm run
 test:e2e` plays three full rounds through the real UI in Chrome (the dev server exposes the store as
