@@ -52,6 +52,16 @@ const MOTION: { name: string; query: string; play: () => Promise<void> }[] = [
     },
   },
 ]
+// The transitions again at a quarter speed (motion.ts `slowmo`), so a 30 fps recording shows every
+// stage of a slide that takes 0.2 s at full speed.
+MOTION.push(
+  ...MOTION.filter((m) => /^(move-|next-|new-)/.test(m.name)).map((m) => ({
+    ...m,
+    name: `${m.name}-slow`,
+    query: `${m.query}&slowmo=4`,
+    play: () => m.play().then(() => wait(m.name.startsWith('move') ? 2400 : 9000)),
+  })),
+)
 
 const touch = (type: string, x = 0, y = 0) =>
   new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 99, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })

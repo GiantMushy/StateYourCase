@@ -17,7 +17,7 @@
 // Needs the Android SDK (platform-tools on PATH or in %LOCALAPPDATA%\Android\Sdk) and a booted
 // emulator. It ends by putting the normal web build back into android/ and resetting the display.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { _android, chromium } from 'playwright-core'
@@ -37,7 +37,8 @@ const PROFILES = {
 }
 
 const args = process.argv.slice(2)
-const build = !args.includes('--no-build')
+const filmsOnly = args.includes('--films-only')
+const build = !args.includes('--no-build') && !filmsOnly
 const picked = args.filter((a) => !a.startsWith('--'))
 const profiles = picked.length ? picked.filter((p) => PROFILES[p] || console.log(`Unknown profile ${p}`)) : Object.keys(PROFILES)
 
@@ -50,6 +51,19 @@ const npm = (cmd, env = {}) => {
   if (r.status) throw new Error(`failed: ${cmd}`)
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+/** The app process whose web view the last profile used. */
+let lastPid = -1
+/** Local recordings decoded in Chrome: file pages may read their own videos' pixels. */
+const CHROME = { channel: 'chrome', args: ['--allow-file-access-from-files'] }
+
+// --films-only: cut the recordings already made into frames and film strips again.
+if (filmsOnly) {
+  for (const name of profiles) {
+    const dir = join(OUT, name)
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.mp4'))) console.log(name, f, await filmStrip(dir, f.slice(0, -4)), 'frames')
+  }
+  process.exit(0)
+}
 
 if (build) {
   console.log('Building the tour app ...')
@@ -86,7 +100,11 @@ async function runProfile(device, name, [w, h, dpi]) {
   adb('shell', 'wm', 'density', String(dpi))
   adb('shell', 'am', 'force-stop', PKG)
   adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1')
-  const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
+  // The new launch's web view: the previous profile's (a dead process) can still be listed, and
+  // talking to it would hang.
+  const fresh = (v) => v.pkg() === PKG && v.pid() !== lastPid
+  const webview = device.webViews().find(fresh) ?? (await device.waitForEvent('webview', { predicate: fresh, timeout: 60000 }))
+  lastPid = webview.pid()
   const page = await webview.page()
 
   const shots = []
@@ -158,7 +176,7 @@ async function runProfile(device, name, [w, h, dpi]) {
 async function filmStrip(dir, tag) {
   const html = join(dir, `${tag}.html`)
   writeFileSync(html, `<video src="${tag}.mp4" muted preload="auto"></video>`)
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch(CHROME)
   const page = await browser.newPage()
   await page.goto(pathToFileURL(html).href)
   const frames = await page.evaluate(async ({ fps, width }) => {
@@ -199,7 +217,7 @@ async function filmStrip(dir, tag) {
 async function sheet(file, items, width, cols, limit = Infinity) {
   if (!items.length) return
   const pick = items.length <= limit ? items : Array.from({ length: limit }, (_, i) => items[Math.round((i * (items.length - 1)) / (limit - 1))])
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch(CHROME)
   const page = await browser.newPage({ viewport: { width: cols * (width + 8) + 8, height: 400 } })
   await page.setContent(
     `<body style="margin:0;padding:4px;background:#222;font:12px sans-serif;color:#ddd;display:flex;flex-wrap:wrap">${pick

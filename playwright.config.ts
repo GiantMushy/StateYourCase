@@ -2,6 +2,9 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
+  // Its own folder: Playwright empties its output folder on every run, and the device smoke tests
+  // keep their results next to it (test-results/ios-smoke, test-results/android-smoke).
+  outputDir: 'test-results/e2e',
   timeout: 180_000,
   use: {
     baseURL: 'http://127.0.0.1:5299',

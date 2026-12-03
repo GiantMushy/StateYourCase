@@ -23,9 +23,14 @@ type TitleKind = 'newGame' | 'nextRound'
 const TRAVEL: Record<NavKind, Vec> = { forward: [-1, 0], back: [1, 0], newGame: [0, 1], nextRound: [0, -1] }
 const isVertical = (kind: NavKind) => TRAVEL[kind][1] !== 0
 
-/** Dev only: `?slowmo=5` plays every transition five times slower, to study and tune it. */
-const SLOW = (import.meta.env.DEV && typeof location !== 'undefined' && Number(new URLSearchParams(location.search).get('slowmo'))) || 1
-const ms = (seconds: number) => seconds * 1000 * SLOW
+/**
+ * Dev and screen-tour builds only: `?slowmo=5` plays every transition five times slower, to study
+ * and tune it (the tour films its animations at real speed and slowed). Read on each use: the tour
+ * sets the query after this module has loaded.
+ */
+const slowmo = () =>
+  ((import.meta.env.DEV || import.meta.env.VITE_TOUR) && typeof location !== 'undefined' && Number(new URLSearchParams(location.search).get('slowmo'))) || 1
+const ms = (seconds: number) => seconds * 1000 * slowmo()
 /** Dev only: a User Timing measure of a transition's setup work (Performance panel, perf scripts). */
 const since = (name: string, start: number) => void (import.meta.env.DEV && performance.measure(name, { start }))
 export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -418,7 +423,7 @@ function snapshot(root: HTMLElement) {
       for (const [i, now] of caps) {
         const cap = dst[i] as HTMLElement
         cap.style.transition = 'none'
-        cap.animate([{ transform: now }, { transform: 'none' }], { duration: RELEASE.ms * SLOW, easing: RELEASE.easing, fill: 'forwards' })
+        cap.animate([{ transform: now }, { transform: 'none' }], { duration: RELEASE.ms * slowmo(), easing: RELEASE.easing, fill: 'forwards' })
       }
       for (const [i, top, left] of scrolled) Object.assign(dst[i], { scrollTop: top, scrollLeft: left })
       for (const [i, name, time] of clocks) {
