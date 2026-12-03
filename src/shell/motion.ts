@@ -524,11 +524,20 @@ function bleed(on: boolean) {
 
 const WILL_CHANGE = 'transform, translate, rotate'
 
+/** WebKit: every iOS browser and the iOS app's web view (not Chrome or Android web views). */
+const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)|Android|Edg\//.test(navigator.userAgent)
+/**
+ * On WebKit, every animation set off waits this much more (seconds) in its first pose: the
+ * compositor only gets running animations on its next layer-tree commit, one to three frames after
+ * their clock starts (iPhone 17 Pro), and a slide that is 90% home in 60 ms lost its start to that.
+ */
+export const LEAD_IN = WEBKIT ? 0.05 : 0
+
 /**
  * Pauses `anims` in their first pose, gives their elements GPU layers (`will-change`, until they
- * end), and sets them off `frames` animation frames from now, or when the returned function is
- * called (`frames` 0), or after half a second at the latest (no frames, as in a background tab, or
- * nothing called it); `then` runs as they set off.
+ * end), and sets them off `frames` animation frames from now (plus LEAD_IN), or when the returned
+ * function is called (`frames` 0), or once frames stop coming for half a second (a background tab,
+ * or nothing called it); `then` runs as they set off.
  */
 function setOff(anims: Animation[], frames: number, then?: () => void): () => void {
   for (const a of anims) a.pause()
@@ -544,11 +553,22 @@ function setOff(anims: Animation[], frames: number, then?: () => void): () => vo
     gone = true
     clearTimeout(timer)
     // Cancelled (an undone navigation) or finished (snapped home) ones stay as they are.
-    for (const a of anims) if (a.playState === 'paused') a.play()
+    for (const a of anims) {
+      if (a.playState !== 'paused') continue
+      if (LEAD_IN && a.effect) a.effect.updateTiming({ delay: (Number(a.effect.getTiming().delay) || 0) + ms(LEAD_IN) })
+      a.play()
+    }
     then?.()
   }
-  const timer = window.setTimeout(go, 500)
-  const wait = (n: number) => requestAnimationFrame(() => (n > 1 ? wait(n - 1) : go()))
+  // Only when frames stop: slow ones (300 ms on iOS) still count down the wait.
+  let timer = window.setTimeout(go, 500)
+  const wait = (n: number) =>
+    requestAnimationFrame(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(go, 500)
+      if (n > 1) wait(n - 1)
+      else go()
+    })
   if (frames) wait(frames)
   return go
 }
@@ -640,7 +660,7 @@ export function leaveScreen(kind: NavKind): () => void {
     })
     // Set off with the arriving pieces (see setOff).
     releaseLeaving()
-    const go = setOff(anims, vertical ? 3 : 0, () => block(vertical ? 0.25 : 0.15))
+    const go = setOff(anims, vertical ? 3 : 0, () => block((vertical ? 0.25 : 0.15) + LEAD_IN))
     if (!vertical) leavingWaits = go
   }
   track(anims, () => {
@@ -722,7 +742,7 @@ export function enterScreen(kind: NavKind) {
     block(settle)
     setOff(anims, 2, () => {
       releaseLeaving()
-      block(settle)
+      block(settle + LEAD_IN)
     })
     since('motion: enter', t0)
   }
@@ -765,6 +785,13 @@ export function flyHome(moves: { el: HTMLElement; from: Vec }[]) {
     for (const a of el.getAnimations()) a.cancel()
     const path: Path = { duration: settleTime(FLY), at: (t) => [x * (1 - p(t)), y * (1 - p(t))] }
     return el.animate(keyframes(poses(path), { toRest: true }), { duration: ms(path.duration), delay: ms(i * FLY_STAGGER), fill: 'backwards' })
+  })
+  // Flying cards are drawn over every group box (the boxes are filled, and a box later on the page
+  // would hide a card still on its way to an earlier one) until they land.
+  const raised = moves.map(({ el }) => [el, el.style.zIndex] as const)
+  for (const [el] of raised) el.style.zIndex = '1'
+  void Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+    for (const [el, was] of raised) el.style.zIndex = was
   })
   // The cards wait where they were until the new layout's first frame has been drawn (see setOff).
   setOff(anims, 3)
