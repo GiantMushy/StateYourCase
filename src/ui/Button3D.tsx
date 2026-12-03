@@ -10,7 +10,7 @@
 // 0.05 s) that always plays in full before the click fires.
 import type { ReactNode } from 'react'
 import { Rect, STRETCH, type RectProps, type V2 } from './Rect'
-import { CORNER, HOVER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, lipRing, spriteUnit } from './slab'
+import { CORNER, HOVER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, faceUnderRing, lipRing, spriteUnit } from './slab'
 import { Text, type TextProps } from './Text'
 import { useButton } from './useButton'
 
@@ -118,20 +118,11 @@ export function Button3D({
           willChange: 'transform',
         }}
       >
-        <Rect
-          a={STRETCH}
-          pos={outline.pos}
-          size={outline.size}
-          style={{
-            boxSizing: 'border-box',
-            border: `${RING * unit}px solid ${edge}`,
-            borderRadius: R * unit,
-            backgroundColor: cssColor(visual === 'disabled' ? '#42424278' : faceColor),
-            // The face fills the ring's inside only, so no light fringe shows at its outer edge.
-            backgroundClip: 'padding-box',
-            pointerEvents: 'none',
-          }}
-        />
+        <Rect a={STRETCH} pos={outline.pos} size={outline.size} style={{ pointerEvents: 'none' }}>
+          {/* Face reaching under the outline, then the outline: no seam between them (faceUnderRing). */}
+          <div style={faceUnderRing(unit, R, cssColor(visual === 'disabled' ? '#42424278' : faceColor))} />
+          <div style={{ position: 'absolute', inset: 0, boxSizing: 'border-box', border: `${RING * unit}px solid ${edge}`, borderRadius: R * unit }} />
+        </Rect>
         {label !== undefined && (
           <Rect a={STRETCH} pos={textRect.pos} size={textRect.size}>
             <Text {...{ fontSize: 150, auto: [72, 150] as const, margin: [38.137, 0, 36.667, 0] as const, ...text }}>{label}</Text>
