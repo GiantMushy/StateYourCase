@@ -59,8 +59,10 @@ animations are created paused and set off once the frame that first draws them i
 (`setOff`): WebKit starts an animation's clock when it is created, and that frame can take
 80-350 ms on iOS, which turned the short slides and the Assign Groups fly-in into cuts. While
 they wait, their elements get `will-change` (WebKit only builds a GPU layer once an animation
-runs, which held the screen a few frames behind the clock). A sideways slide's leaving pieces wait
-for the arriving ones, so both set off together. The leaving snapshot keeps the old stage's size
+runs, which held the screen a few frames behind the clock), and on WebKit only they hold their
+first pose 50 ms more once set off (`LEAD_IN`: the compositor gets them 1-3 frames late). A
+sideways slide's leaving pieces wait for the arriving ones, so both set off together. Flying
+Assign Groups cards are raised over the (filled) group boxes until they land. The leaving snapshot keeps the old stage's size
 and place when the new screen's `minHeight` resizes the stage (`keepSnapshotPlace`). Don't give screen elements
 inline `translate`/`rotate` styles of their own: the transition would override them while it
 plays. A 3D button's cap is marked `data-cap` so the snapshot can let a pressed one rise again.
