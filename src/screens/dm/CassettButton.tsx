@@ -9,7 +9,7 @@
 // apart; the sink is a GPU transform with the same timing as the other 3D buttons.
 import type { ReactNode } from 'react'
 import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
-import { CORNER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, lipRing, spriteUnit } from '../../ui/slab'
+import { CORNER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, faceUnderRing, lipRing, spriteUnit } from '../../ui/slab'
 import { useButton } from '../../ui/useButton'
 
 /** How far the cap sinks when pressed (Unity: frame from y 18.5 down to 0). */
@@ -46,21 +46,19 @@ export function CassettButton({ faceColor, iconHolder, icon, selected, disabled,
           {lip > 0 && (
             <div style={{ position: 'absolute', left: 0, right: 0, top: lip, bottom: 0, ...lipRing(UNIT, CORNER.Sharp, cssColor(frame, LIP_SHADE)) }} />
           )}
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: lip,
-              boxSizing: 'border-box',
-              border: `${RING * UNIT}px solid ${cssColor(frame)}`,
-              borderRadius: CORNER.Sharp * UNIT,
-              backgroundColor: face,
-              backgroundClip: 'padding-box',
-              transition: 'background-color 0.25s ease-out',
-            }}
-          />
+          {/* Face reaching under the frame, then the frame: no seam between them (faceUnderRing). */}
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: lip }}>
+            <div style={{ ...faceUnderRing(UNIT, CORNER.Sharp, face), transition: 'background-color 0.25s ease-out' }} />
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                boxSizing: 'border-box',
+                border: `${RING * UNIT}px solid ${cssColor(frame)}`,
+                borderRadius: CORNER.Sharp * UNIT,
+              }}
+            />
+          </div>
         </Rect>
         <Rect pos={[0, iconHolder.y]} size={[200, iconHolder.h]}>
           {icon}

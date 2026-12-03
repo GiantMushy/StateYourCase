@@ -47,6 +47,24 @@ export const lipRing = (u: number, radius: number, color: string): CSSProperties
   pointerEvents: 'none',
 })
 
+/**
+ * A slab's face as its own layer, reaching halfway under its outline ring: place it first, then
+ * the ring (a border with no background) on top. Clipping the face to the ring's inside instead
+ * (background-clip: padding-box) puts the face's anti-aliased edge exactly on the ring's inner
+ * one, and along the curved corners the two half-covered pixels let the background show through
+ * as a faint seam (seen on Android at 2.8× and 3.75×). Reaching under the ring, the face's own
+ * edge is hidden by the ring's solid middle, the ring's inner edge always lies on face colour,
+ * and the ring's outer edge still meets only the background (no light fringe outside).
+ * `u`: canvas units per sprite px; `radius`: the slab's corner radius in sprite px.
+ */
+export const faceUnderRing = (u: number, radius: number, color: string): CSSProperties => ({
+  position: 'absolute',
+  inset: (RING / 2) * u,
+  borderRadius: (radius - RING / 2) * u,
+  backgroundColor: color,
+  pointerEvents: 'none',
+})
+
 /** Transform transition for a cap that is (or is not) pressed. */
 export const capTransition = (down: boolean) => {
   const m = down ? PRESS : RELEASE

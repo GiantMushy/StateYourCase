@@ -75,7 +75,11 @@ in the code is a Unity canvas unit**. Copy Inspector numbers directly.
 - `Button3D` — the chunky "Button Default" animator button (press-down, disabled tint, hover 1.05).
   Drawn with CSS borders from the sprites' geometry (`ui/slab.ts`), not 9-slice bitmaps; the 3D
   lip is a ring drawn underneath (`lipRing`), not a box-shadow, which leaves a hairline seam where
-  it meets the border. Only its cap moves (a transform). `CassettButton` (timer keys) is built the same way.
+  it meets the border. Likewise the face is its own layer reaching halfway under the outline
+  (`faceUnderRing`), not the outline's background clipped to its inside: there the two
+  anti-aliased edges coincided and the background showed through along the curved corners at
+  every Samsung density. Only its cap moves (a transform). `CassettButton` (timer keys) and the
+  `Popup` card are built the same way. Never let a fill's edge coincide with an outline's.
 - `ScriptLabel` — a word in the script lettering of Unity's word art (Oleo Script Bold, white face,
   dark outline, 3D lip), for words that only existed as English art. Shrinks to `maxWidth`.
 - `Popup` — a card over the screen (dims it, blocks taps; Android Back cancels; `closable` adds ✕

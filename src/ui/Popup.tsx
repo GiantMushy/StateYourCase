@@ -7,7 +7,7 @@ import { useBackHandler } from './BackButton'
 import { Button3D, type Button3DProps } from './Button3D'
 import { Rect } from './Rect'
 import { ScreenPopup } from './Screen'
-import { CORNER, LIP, LIP_SHADE, RING, cssColor, lipRing, spriteUnit } from './slab'
+import { CORNER, LIP, LIP_SHADE, RING, cssColor, faceUnderRing, lipRing, spriteUnit } from './slab'
 import { EDGE_MARGIN, useStage } from './Stage'
 import { Text } from './Text'
 import { TintButton } from './TintButton'
@@ -53,20 +53,11 @@ export function Popup({ children, onCancel, closable }: { children: ReactNode; o
         />
         <div ref={cardRef} style={{ position: 'relative', width: w, paddingBottom: lip }}>
           <div style={{ position: 'absolute', left: 0, right: 0, top: lip, bottom: 0, ...lipRing(U, CORNER.Square, cssColor(EDGE, LIP_SHADE)) }} />
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              top: 0,
-              bottom: lip,
-              boxSizing: 'border-box',
-              border: `${RING * U}px solid ${cssColor(EDGE)}`,
-              borderRadius: CORNER.Square * U,
-              backgroundColor: cssColor('#F5F5F5FF'),
-              backgroundClip: 'padding-box',
-            }}
-          />
+          {/* Face reaching under the outline, then the outline: no seam between them (faceUnderRing). */}
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: lip }}>
+            <div style={faceUnderRing(U, CORNER.Square, cssColor('#F5F5F5FF'))} />
+            <div style={{ position: 'absolute', inset: 0, boxSizing: 'border-box', border: `${RING * U}px solid ${cssColor(EDGE)}`, borderRadius: CORNER.Square * U }} />
+          </div>
           <div
             style={{
               position: 'relative',
