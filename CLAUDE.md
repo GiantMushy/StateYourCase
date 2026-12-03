@@ -57,8 +57,11 @@ mount and split into pieces (overlapping elements move as one rigid group) anima
 the `translate`/`rotate` properties. Pieces never scale or stretch. Transition and fly-in
 animations are created paused and set off once the frame that first draws them is done
 (`setOff`): WebKit starts an animation's clock when it is created, and that frame can take
-80-350 ms on iOS, which turned the short slides and the Assign Groups fly-in into cuts. A
-sideways slide's leaving pieces wait for the arriving ones, so both set off together. Don't give screen elements
+80-350 ms on iOS, which turned the short slides and the Assign Groups fly-in into cuts. While
+they wait, their elements get `will-change` (WebKit only builds a GPU layer once an animation
+runs, which held the screen a few frames behind the clock). A sideways slide's leaving pieces wait
+for the arriving ones, so both set off together. The leaving snapshot keeps the old stage's size
+and place when the new screen's `minHeight` resizes the stage (`keepSnapshotPlace`). Don't give screen elements
 inline `translate`/`rotate` styles of their own: the transition would override them while it
 plays. A 3D button's cap is marked `data-cap` so the snapshot can let a pressed one rise again.
 
