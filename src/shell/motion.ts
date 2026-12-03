@@ -23,9 +23,14 @@ type TitleKind = 'newGame' | 'nextRound'
 const TRAVEL: Record<NavKind, Vec> = { forward: [-1, 0], back: [1, 0], newGame: [0, 1], nextRound: [0, -1] }
 const isVertical = (kind: NavKind) => TRAVEL[kind][1] !== 0
 
-/** Dev only: `?slowmo=5` plays every transition five times slower, to study and tune it. */
-const SLOW = (import.meta.env.DEV && typeof location !== 'undefined' && Number(new URLSearchParams(location.search).get('slowmo'))) || 1
-const ms = (seconds: number) => seconds * 1000 * SLOW
+/**
+ * Dev and screen-tour builds only: `?slowmo=5` plays every transition five times slower, to study
+ * and tune it (the tour films its animations at real speed and slowed). Read on each use: the tour
+ * sets the query after this module has loaded.
+ */
+const slowmo = () =>
+  ((import.meta.env.DEV || import.meta.env.VITE_TOUR) && typeof location !== 'undefined' && Number(new URLSearchParams(location.search).get('slowmo'))) || 1
+const ms = (seconds: number) => seconds * 1000 * slowmo()
 /** Dev only: a User Timing measure of a transition's setup work (Performance panel, perf scripts). */
 const since = (name: string, start: number) => void (import.meta.env.DEV && performance.measure(name, { start }))
 export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -418,7 +423,7 @@ function snapshot(root: HTMLElement) {
       for (const [i, now] of caps) {
         const cap = dst[i] as HTMLElement
         cap.style.transition = 'none'
-        cap.animate([{ transform: now }, { transform: 'none' }], { duration: RELEASE.ms * SLOW, easing: RELEASE.easing, fill: 'forwards' })
+        cap.animate([{ transform: now }, { transform: 'none' }], { duration: RELEASE.ms * slowmo(), easing: RELEASE.easing, fill: 'forwards' })
       }
       for (const [i, top, left] of scrolled) Object.assign(dst[i], { scrollTop: top, scrollLeft: left })
       for (const [i, name, time] of clocks) {
@@ -451,6 +456,26 @@ export const registerBackdrop = (el: HTMLElement | null) => void (backdrop = el)
 /** The live screen has been snapshotted and hidden, waiting for the next screen to mount. */
 let leaving = false
 let snap: HTMLElement | null = null
+/**
+ * The leaving snapshot's canvas: the stage's zoom and place on screen when it was taken. A screen
+ * with another `minHeight` (App.tsx) resizes the stage as it mounts, and the snapshot, laid out in
+ * the stage, would be laid out again at the new size (a slightly shrunk, shifted old screen on
+ * phones whose safe area is wider than the reference, e.g. the iOS app). keepSnapshotPlace() keeps
+ * it as it was.
+ */
+let snapGeom: { copy: HTMLElement; stage: HTMLElement; zoom: number; rect: DOMRect } | null = null
+
+/** After the stage changes under the leaving snapshot: counter-zoom it back to its old size and place. */
+function keepSnapshotPlace() {
+  const g = snapGeom
+  if (!g || g.copy !== snap || !g.copy.isConnected) return
+  const zoom = parseFloat(g.stage.style.zoom) || 1
+  const rect = g.stage.getBoundingClientRect()
+  if (zoom === g.zoom && rect.left === g.rect.left && rect.top === g.rect.top) return
+  // A zoomed element's own offsets are zoomed too (by its zoom times the stage's, i.e. the old
+  // zoom): in screen pixels divided by the old zoom, they put it back where it was.
+  Object.assign(g.copy.style, { zoom: String(g.zoom / zoom), left: `${(g.rect.left - rect.left) / g.zoom}px`, top: `${(g.rect.top - rect.top) / g.zoom}px` })
+}
 const arriving = new Set<Animation>()
 /** An arriving screen waiting a frame for its layout to settle. */
 let pendingEnter: (() => void) | null = null
@@ -483,12 +508,86 @@ function bleed(on: boolean) {
   if (on && pillarboxed && !stage.style.clipPath) Object.assign(stage.style, { overflow: 'visible', clipPath: BLEED })
   else if (!on && ours) Object.assign(stage.style, { overflow: '', clipPath: '' })
 }
+// WebKit (iOS) starts an animation's clock when it is created, not when it is first drawn, and the
+// frame that first draws a screen change can take 80-350 ms there (each piece gets its own layer).
+// By the first painted frame a 0.2 s slide, or a card's flight on Assign Groups, was nearly over:
+// it looked like a cut. Chrome starts the clock at the first drawn frame. So these animations are
+// created paused in their first pose and set off once that heavy frame has been drawn. WebKit also
+// only gives a piece its own GPU layer once its animation runs, and building and painting those
+// layers then held the screen 2-4 frames behind the clock (the cards' flight on Assign Groups
+// stalled 200 ms on the frame they set off): so the pieces get `will-change` while they wait, to
+// build their layers in the paused frames, and set off a frame after that. The arriving pieces
+// are created a frame after the new screen mounts and set off two frames later; a sideways slide's
+// leaving pieces (created at the store change, before the new screen mounts) wait for them and set
+// off with them, so the two stay in step. The title transitions' leaving pieces and card, and the
+// Assign Groups cards, set off three frames after they are created.
+
+const WILL_CHANGE = 'transform, translate, rotate'
+
+/** WebKit: every iOS browser and the iOS app's web view (not Chrome or Android web views). */
+const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)|Android|Edg\//.test(navigator.userAgent)
+/**
+ * On WebKit, every animation set off waits this much more (seconds) in its first pose: the
+ * compositor only gets running animations on its next layer-tree commit, one to three frames after
+ * their clock starts (iPhone 17 Pro), and a slide that is 90% home in 60 ms lost its start to that.
+ */
+export const LEAD_IN = WEBKIT ? 0.05 : 0
+
+/**
+ * Pauses `anims` in their first pose, gives their elements GPU layers (`will-change`, until they
+ * end), and sets them off `frames` animation frames from now (plus LEAD_IN), or when the returned
+ * function is called (`frames` 0), or once frames stop coming for half a second (a background tab,
+ * or nothing called it); `then` runs as they set off.
+ */
+function setOff(anims: Animation[], frames: number, then?: () => void): () => void {
+  for (const a of anims) a.pause()
+  const els = new Set(anims.flatMap((a) => (a.effect instanceof KeyframeEffect && a.effect.target instanceof HTMLElement ? [a.effect.target] : [])))
+  const before = new Map([...els].map((el) => [el, el.style.willChange]))
+  for (const el of els) el.style.willChange = WILL_CHANGE
+  void Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+    for (const [el, was] of before) el.style.willChange = was
+  })
+  let gone = false
+  const go = () => {
+    if (gone) return
+    gone = true
+    clearTimeout(timer)
+    // Cancelled (an undone navigation) or finished (snapped home) ones stay as they are.
+    for (const a of anims) {
+      if (a.playState !== 'paused') continue
+      if (LEAD_IN && a.effect) a.effect.updateTiming({ delay: (Number(a.effect.getTiming().delay) || 0) + ms(LEAD_IN) })
+      a.play()
+    }
+    then?.()
+  }
+  // Only when frames stop: slow ones (300 ms on iOS) still count down the wait.
+  let timer = window.setTimeout(go, 500)
+  const wait = (n: number) =>
+    requestAnimationFrame(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(go, 500)
+      if (n > 1) wait(n - 1)
+      else go()
+    })
+  if (frames) wait(frames)
+  return go
+}
+
+/** A sideways slide's leaving pieces, waiting to set off with the arriving ones (see setOff). */
+let leavingWaits: (() => void) | null = null
+function releaseLeaving() {
+  const go = leavingWaits
+  leavingWaits = null
+  go?.()
+}
+
 function track(anims: Animation[], onDone?: () => void) {
   if (active++ === 0) document.body.setAttribute('data-screen-moving', '')
   bleed(true)
   const longest = Math.max(0, ...anims.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0)))
   const done = Promise.all(anims.map((a) => a.finished.catch(() => {})))
-  void Promise.race([done, new Promise((r) => setTimeout(r, longest + 500))]).then(() => {
+  // The slack covers the frames they wait paused (setOff) and a slow first frame.
+  void Promise.race([done, new Promise((r) => setTimeout(r, longest + 1200))]).then(() => {
     onDone?.()
     if (--active > 0) return
     document.body.removeAttribute('data-screen-moving')
@@ -521,6 +620,12 @@ export function leaveScreen(kind: NavKind): () => void {
   const copy = shot.copy
   snap = copy
   shot.attach(h.exit)
+  // Fixed at the stage's current size in units (not inset 0), so a stage resize can't re-lay it out.
+  const stage = root.closest<HTMLElement>('.stage')
+  if (stage) {
+    Object.assign(copy.style, { right: 'auto', bottom: 'auto', width: stage.style.width, height: stage.style.height })
+    snapGeom = { copy, stage, zoom: parseFloat(stage.style.zoom) || 1, rect: stage.getBoundingClientRect() }
+  }
   // Opacity, not visibility: the next screen mounts in here, and a visibility it inherits would
   // start every `transition: all` in it when shown (main-thread animations during the slide).
   root.style.opacity = '0'
@@ -553,10 +658,15 @@ export function leaveScreen(kind: NavKind): () => void {
       }
       return playGroup(g, slidePath(SLIDE, d, D, false, { lean: leanFor(g.box, scale, screen) }), delay, false, scale, target)
     })
+    // Set off with the arriving pieces (see setOff).
+    releaseLeaving()
+    const go = setOff(anims, vertical ? 3 : 0, () => block((vertical ? 0.25 : 0.15) + LEAD_IN))
+    if (!vertical) leavingWaits = go
   }
   track(anims, () => {
     copy.remove()
     if (snap === copy) snap = null
+    if (snapGeom?.copy === copy) snapGeom = null
   })
   block(vertical ? 0.25 : 0.15)
   since('motion: leave', t0)
@@ -586,9 +696,12 @@ export function enterScreen(kind: NavKind) {
   if (!h) return
   leaving = false
   pendingEnter?.()
+  // The new screen may have resized the stage (its own `minHeight`): the old one stays as it was.
+  keepSnapshotPlace()
   const root = h.screen
   bleed(true)
   if (reducedMotion()) {
+    releaseLeaving()
     root.style.opacity = ''
     track([root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms(0.22), easing: 'ease-out' })])
     block(0.12)
@@ -623,13 +736,21 @@ export function enterScreen(kind: NavKind) {
       a.addEventListener('cancel', forget)
     }
     track(anims)
-    block(Math.max(0, ...delays) + (vertical ? 0.18 : 0.1))
+    // Set off once this frame (the heavy one) has been drawn, with the leaving pieces; input waits
+    // until they are nearly home.
+    const settle = Math.max(0, ...delays) + (vertical ? 0.18 : 0.1)
+    block(settle)
+    setOff(anims, 2, () => {
+      releaseLeaving()
+      block(settle + LEAD_IN)
+    })
     since('motion: enter', t0)
   }
   // Without frames (a background tab) the screen just appears.
   const frame = requestAnimationFrame(start)
   const fallback = window.setTimeout(() => {
     cancel()
+    releaseLeaving()
     root.style.opacity = ''
   }, 300)
   const cancel = () => {
@@ -640,6 +761,7 @@ export function enterScreen(kind: NavKind) {
   // Called by a navigation that comes before the frame: show the screen at rest.
   pendingEnter = () => {
     cancel()
+    releaseLeaving()
     root.style.opacity = ''
   }
 }
@@ -664,6 +786,15 @@ export function flyHome(moves: { el: HTMLElement; from: Vec }[]) {
     const path: Path = { duration: settleTime(FLY), at: (t) => [x * (1 - p(t)), y * (1 - p(t))] }
     return el.animate(keyframes(poses(path), { toRest: true }), { duration: ms(path.duration), delay: ms(i * FLY_STAGGER), fill: 'backwards' })
   })
+  // Flying cards are drawn over every group box (the boxes are filled, and a box later on the page
+  // would hide a card still on its way to an earlier one) until they land.
+  const raised = moves.map(({ el }) => [el, el.style.zIndex] as const)
+  for (const [el] of raised) el.style.zIndex = '1'
+  void Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+    for (const [el, was] of raised) el.style.zIndex = was
+  })
+  // The cards wait where they were until the new layout's first frame has been drawn (see setOff).
+  setOff(anims, 3)
   track(anims)
 }
 
@@ -726,10 +857,10 @@ export function playTitleTransition(kind: TitleKind, card: HTMLElement[], action
       kind,
       view,
     )
-    g.forEach((x, i) => {
-      const path = slidePath(kind === 'newGame' ? DROP : RISE, d, travel(x.box, back(d), view, scale), true)
-      anims.push(...playGroup(x, path, cardIn + delays[i], true, scale))
-    })
+    const cardAnims = g.flatMap((x, i) => playGroup(x, slidePath(kind === 'newGame' ? DROP : RISE, d, travel(x.box, back(d), view, scale), true), cardIn + delays[i], true, scale))
+    // In step with the leaving screen (see setOff).
+    setOff(cardAnims, 3)
+    anims.push(...cardAnims)
   }
 
   timers.push(
@@ -746,12 +877,14 @@ export function playTitleTransition(kind: TitleKind, card: HTMLElement[], action
           kind,
           view,
         )
-        g.forEach((x, i) => {
+        const clearAnims = g.flatMap((x, i) => {
           // A new game tips the card's pieces slightly as they drop away.
           const tilt = kind === 'newGame' ? (i % 2 ? 1 : -1) * 3 : 0
-          const path = slidePath(CLEAR, d, travel(x.box, d, view, scale), false, { tilt })
-          anims.push(...playGroup(x, path, delays[i] * 0.25, false, scale))
+          return playGroup(x, slidePath(CLEAR, d, travel(x.box, d, view, scale), false, { tilt }), delays[i] * 0.25, false, scale)
         })
+        // In step with the new screen, whose pieces are created a frame after it mounts (see setOff).
+        setOff(clearAnims, 3)
+        anims.push(...clearAnims)
         kickBackground(kind)
       }
       action()

@@ -3,6 +3,7 @@
 //   /?screen=DMDisplay            two groups (Unity capture setup)
 //   /?screen=Voting&groups=4      four groups, group-voting phase
 //   /?screen=Scoreboard&round=2   round 2 with committed old scores
+//   &results=1                    round 1's results (votes, corruptions, a steal) on any screen
 //   /?screen=Accusations          the objections after the debate
 //   /?lang=is                     Icelandic
 //   &wide=1                       widest names allowed (Bjarki and Group 1 → 12 × 'W')
@@ -57,7 +58,7 @@ export function applyDevFixture() {
     g.selectedMetrics = ['Factual', 'Comedy']
     g.currentRound = round
 
-    if (screen === 'Scoreboard' || round > 1) {
+    if (screen === 'Scoreboard' || round > 1 || params.get('results') === '1') {
       // Round-1 style results: Group 2 won both metrics, Bjarki/Thor completed, Siggi stole from Lilja.
       M.applyMetricBallot(g, [1, 1])
       M.setCorruptionCompleted(g, 1, true)

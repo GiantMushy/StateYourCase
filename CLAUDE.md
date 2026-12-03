@@ -54,7 +54,16 @@ and `nextRound` lifts up; the last two run through `playTransition(text, kind, a
 title card travels between the screens and runs `action` as it leaves. The leaving screen is a DOM
 snapshot (its React tree has already unmounted); the arriving screen is measured one frame after
 mount and split into pieces (overlapping elements move as one rigid group) animated with WAAPI on
-the `translate`/`rotate` properties. Pieces never scale or stretch. Don't give screen elements
+the `translate`/`rotate` properties. Pieces never scale or stretch. Transition and fly-in
+animations are created paused and set off once the frame that first draws them is done
+(`setOff`): WebKit starts an animation's clock when it is created, and that frame can take
+80-350 ms on iOS, which turned the short slides and the Assign Groups fly-in into cuts. While
+they wait, their elements get `will-change` (WebKit only builds a GPU layer once an animation
+runs, which held the screen a few frames behind the clock), and on WebKit only they hold their
+first pose 50 ms more once set off (`LEAD_IN`: the compositor gets them 1-3 frames late). A
+sideways slide's leaving pieces wait for the arriving ones, so both set off together. Flying
+Assign Groups cards are raised over the (filled) group boxes until they land. The leaving snapshot keeps the old stage's size
+and place when the new screen's `minHeight` resizes the stage (`keepSnapshotPlace`). Don't give screen elements
 inline `translate`/`rotate` styles of their own: the transition would override them while it
 plays. A 3D button's cap is marked `data-cap` so the snapshot can let a pressed one rise again.
 
@@ -172,8 +181,18 @@ Original C# lives in `../Partyament/Assets/Scripts`.
 **Before any TestFlight build, run `npm run ios:smoke`** (`scripts/ios-smoke.sh`): it builds a
 screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on every installed iPhone/iPad model and
 an iPhone 13, and saves each screen plus a held 3D button to `test-results/ios-smoke/<device>/`
-(with a `sheet.png` contact sheet). Review the sheets, then play a round on a simulator by hand.
-Without a Mac, run it and the TestFlight upload on GitHub's macOS runners: see `docs/ios-cloud.md`.
+(with a `sheet.png` contact sheet). The tour ends with its animations (forward/back transitions,
+the Assign Groups fly-in, the score reveal, the next-round and new-game title cards), each
+recorded as a clip (`NN-name.mp4`, plus a film strip when ffmpeg is installed). Review the sheets
+and clips, then play a round on a simulator by hand. `SMOKE_PARALLEL` / `SMOKE_TIMEOUT` set how
+many simulators run at once and how long each may take. Without a Mac, run it and the TestFlight
+upload on GitHub's macOS runners: see `docs/ios-cloud.md`.
+
+**Android:** `node scripts/android-smoke.mjs` (Windows or macOS, with an emulator running) does the
+same on Android: it runs the tour once per display profile (by default Samsung Galaxy S24, S24
+Ultra at WQHD+, A05, Z Fold6 cover screen and Tab S9, set with `wm size` / `wm density`), with
+device screenshots, every 3D button's box (`buttons.json`) and each animation recorded on the device
+and cut into a film strip, in `test-results/android-smoke/<profile>/`.
 
 `npm test` covers the rules in `model.ts`, the voting ballot logic and the transition curves. `npm run
 test:e2e` plays three full rounds through the real UI in Chrome (the dev server exposes the store as
