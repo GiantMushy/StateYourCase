@@ -95,6 +95,7 @@ const CODE_STRINGS = {
   Yes: { en: 'Yes', is: 'Já' },
   Objections_title: { en: 'Any objections?', is: 'Einhver mótmæli?' },
   No_corruption: { en: '{0} has no corruption', is: '{0} er ekki með spillingu' },
+  No_active_corruptions: { en: 'No Active Corruptions', is: 'Engar virkar spillingar' },
   // Transition title cards (Unity: English only).
   Transition_round: { en: 'Round {0}', is: 'Umferð {0}' },
   Transition_new_game: { en: 'Starting New Game!', is: 'Nýr leikur hefst!' },
