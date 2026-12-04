@@ -183,8 +183,10 @@ Original C# lives in `../Partyament/Assets/Scripts`.
 ## Tests
 
 **Before any TestFlight build, run `npm run ios:smoke`** (`scripts/ios-smoke.sh`): it builds a
-screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on every installed iPhone/iPad model and
-an iPhone 13, and saves each screen plus a held 3D button to `test-results/ios-smoke/<device>/`
+screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on an iPhone 13, an iPhone 17 Pro and an
+iPad Pro 13-inch (M4) simulator (`--all`: every installed iPhone/iPad model, but each booted simulator
+keeps 2-4 GB of disk, and that filled a 228 GB Mac), and saves each screen plus a held 3D button to
+`test-results/ios-smoke/<device>/`
 (with a `sheet.png` contact sheet). The tour ends with its animations (forward/back transitions,
 the Assign Groups fly-in, the score reveal, the next-round and new-game title cards), each
 recorded as a clip (`NN-name.mp4`, plus a film strip when ffmpeg is installed). Review the sheets
