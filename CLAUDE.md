@@ -160,7 +160,11 @@ Original C# lives in `../Partyament/Assets/Scripts`.
   animate or toggle inherited properties like `visibility` on containers that screens mount
   into: every `transition: all` inside picks it up as a main-thread animation. In dev, each
   transition's setup is a User Timing measure (`motion: leave` / `motion: enter`); a Performance
-  trace should show no `Animation` events with `compositeFailed`.
+  trace should show no `Animation` events with `compositeFailed`. Don't drive a motion by setting
+  React state every frame: re-rendering a whole screen per frame (the DM screen's tape swap did)
+  stalled iPads. The tape swap is WAAPI keyframes sampled from its curves, set off with `setOff`,
+  with a shadow drawn once and faded (not an animated `filter`); its counter reads a `Clock`
+  (`dm/timer.ts`), so only the readout redraws as the time changes.
 - **Auto-size words:** `Text` auto-size only accepts a size if the widest word fits on its line
   (measured with canvas text metrics: under CSS zoom WebKit misreports sideways overflow), so text
   shrinks before a word is split.

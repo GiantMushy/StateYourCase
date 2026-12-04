@@ -539,7 +539,7 @@ export const LEAD_IN = WEBKIT ? 0.05 : 0
  * function is called (`frames` 0), or once frames stop coming for half a second (a background tab,
  * or nothing called it); `then` runs as they set off.
  */
-function setOff(anims: Animation[], frames: number, then?: () => void): () => void {
+export function setOff(anims: Animation[], frames: number, then?: () => void): () => void {
   for (const a of anims) a.pause()
   const els = new Set(anims.flatMap((a) => (a.effect instanceof KeyframeEffect && a.effect.target instanceof HTMLElement ? [a.effect.target] : [])))
   const before = new Map([...els].map((el) => [el, el.style.willChange]))

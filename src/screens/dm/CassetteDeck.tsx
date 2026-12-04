@@ -2,12 +2,12 @@
 // top, a recessed well that holds the presenting group's cassette, and the three latching
 // deck keys (Play / Stop / Pause) along the bottom. Purely presentational; DMDisplay owns the
 // timer state machine and the tape swaps.
-import { forwardRef, type ReactNode } from 'react'
+import { forwardRef, useSyncExternalStore, type ReactNode } from 'react'
 import { Img } from '../../ui/Img'
 import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
 import { CassettButton } from './CassettButton'
-import type { TimerState } from './timer'
+import { formatTime, type Clock, type TimerState } from './timer'
 
 export const DECK_W = 850
 const COUNTER_H = 125
@@ -20,8 +20,9 @@ export const DECK_H = WELL.top + WELL.h + 16 + KEYS_H
 const WARN_SECONDS = 10
 
 export interface CassetteDeckProps extends RectProps {
-  time: string
-  seconds: number
+  /** The counter's time; `blank` shows --:-- instead. */
+  clock: Clock
+  blank: boolean
   state: TimerState
   onPlay: () => void
   onStop: () => void
@@ -31,11 +32,10 @@ export interface CassetteDeckProps extends RectProps {
 }
 
 export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(function CassetteDeck(
-  { time, seconds, state, onPlay, onStop, onPause, children, ...rect },
+  { clock, blank, state, onPlay, onStop, onPause, children, ...rect },
   ref,
 ) {
   const disabled = state === 'AllGroupsDone'
-  const warn = state === 'Running' && seconds <= WARN_SECONDS
   return (
     <Rect ref={ref} {...rect}>
       <Img sprite="Button Background Sharp" color="#424242FF" sliced spritePpu={180} />
@@ -51,9 +51,7 @@ export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(functi
       <Rect a={[0, 1, 1, 1]} pos={[0, -COUNTER_H / 2]} size={[0, COUNTER_H]}>
         <Rect a={[0.5, 0, 0.5, 1]} pos={[0, -1.14]} size={[300, -2.28]}>
           <Img sprite="Rectangle 123" color="#F5F5F5FF" sliced />
-          <Text fontSize={110} color={warn ? '#E0073FFF' : '#282828FF'} className={warn ? 'counter-warn' : undefined}>
-            {time}
-          </Text>
+          <Counter clock={clock} blank={blank} state={state} />
           <Img a={STRETCH} pos={[0.5, -3.97]} size={[1, -5.94]} sprite="Rectangle 125" color="#B7B7B7FF" sliced />
           <Img a={STRETCH} size={[2, 2]} sprite="Rectangle 125" color="#282828FF" sliced />
         </Rect>
@@ -103,3 +101,14 @@ export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(functi
     </Rect>
   )
 })
+
+/** The mm:ss readout: the only part of the screen that redraws as the time changes. */
+function Counter({ clock, blank, state }: { clock: Clock; blank: boolean; state: TimerState }) {
+  const time = useSyncExternalStore(clock.subscribe, () => formatTime(clock.get()))
+  const warn = useSyncExternalStore(clock.subscribe, () => state === 'Running' && clock.get() <= WARN_SECONDS)
+  return (
+    <Text fontSize={110} color={warn ? '#E0073FFF' : '#282828FF'} className={warn ? 'counter-warn' : undefined}>
+      {blank ? '--:--' : time}
+    </Text>
+  )
+}
