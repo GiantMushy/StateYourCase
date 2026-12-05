@@ -45,6 +45,8 @@ const swapAt = (u: number) => ({
   enter: easeOutCubic(clamp01((u - 0.4) / 0.38)),
   drop: easeInCubic(clamp01((u - 0.8) / 0.2)),
 })
+/** After the last group, the counter shows --:-- once the tape is this far along its way out. */
+const BLANK_AT_EXIT = 0.15
 /** The swap's animations are these curves sampled every 20 ms. */
 const SWAP_STEPS = 45
 const sampled = (frame: (u: number) => Keyframe): Keyframe[] =>
@@ -62,6 +64,17 @@ const TOPIC_HEADER_H = 125.5
 const TOPIC_MARGIN_X = 34.824 + 31.922
 const TOPIC_PAD_BOTTOM = 10.157
 const TOPIC_PAD_Y = 50
+
+/** Objectives box: Unity's size, and its panels' top below the box's top (the track at -1119,
+ *  1700 tall; the panels at -361 / -686, 750 / 1400 tall: both 14 above the track's top). */
+const OBJECTIVES_W = 1564
+const OBJECTIVES_H = 1949.27
+const PANEL_TOP = 1119 - 1700 / 2 + (361 - 750 / 2)
+/** Room left under a panel's content, inside the box's clip (a card's pop when it's marked done). */
+const PANEL_SLACK = 50
+/** The Next button (after the last group), which the end of the list has to clear. */
+const NEXT_Y = -750
+const NEXT_H = 200
 
 /** Inspector objectivesSlideOffset / objectivesSlideSpeed. */
 const TRACK_OFFSET: Record<ObjectiveTab, number> = { Accusation: 1000, Active: 0, Inactive: -1000 }
@@ -93,7 +106,7 @@ export function DMDisplay() {
   // ---------------------------------------------------------------- timer + group turns
 
   const [timerState, setTimerState] = useState<TimerState>(debateDone ? 'AllGroupsDone' : 'Stopped')
-  const [clock] = useState(() => createClock(CONFIG.timerDuration))
+  const [clock] = useState(() => createClock(debateDone ? null : CONFIG.timerDuration))
 
   /**
    * Non-null while tapes are swapped (Unity isTransitioning): the loaded tape ejects and leaves,
@@ -108,7 +121,7 @@ export function DMDisplay() {
   const deckRef = useRef<HTMLDivElement>(null)
   // On a window wider than the canvas (pillarboxed: the iOS app, iPad) the screen reaches into the
   // side bands (App: bleedX), so a swapped tape leaves at the window's edge, not the canvas's.
-  const { width, viewWidth } = useStage()
+  const { width, height, viewWidth } = useStage()
   const band = Math.max(0, (viewWidth - width) / 2)
   // Where the window is too wide for a tape to get out of sight (iPad), it fades as it goes.
   const fades = SWAP_DISTANCE < width / 2 + band + CASSETTE_W / 2
@@ -156,14 +169,16 @@ export function DMDisplay() {
         ? deckRef.current.animate([{ translate: '0 0' }, { translate: '0 10px' }, { translate: '0 0' }], { duration: 180, delay: SWAP_DURATION * 1000, easing: 'ease-out' })
         : null
 
-    // The counter rewinds to full in step with the tapes.
-    const from = clock.get()
+    // The counter rewinds to full in step with the tapes; after the last group it goes blank as
+    // the tape slides out.
+    const from = clock.get() ?? CONFIG.timerDuration
     const pace = moves[0]
     let raf = 0
-    const rewind = () => {
+    const count = () => {
       const u = clamp01(Number(pace?.effect?.getComputedTiming().progress ?? 0))
-      clock.set(lerp(from, CONFIG.timerDuration, easeInOutCubic(u)))
-      raf = requestAnimationFrame(rewind)
+      if (to !== null) clock.set(lerp(from, CONFIG.timerDuration, easeInOutCubic(u)))
+      else if (swapAt(u).exit >= BLANK_AT_EXIT) return clock.set(null)
+      raf = requestAnimationFrame(count)
     }
 
     let done = false
@@ -171,14 +186,14 @@ export function DMDisplay() {
       () => {
         done = true
         cancelAnimationFrame(raf)
-        if (to !== null) clock.set(CONFIG.timerDuration)
+        clock.set(to === null ? null : CONFIG.timerDuration)
         setGroupIndex(to ?? groups.length)
         setSwap(null)
       },
       () => {},
     )
     setOff(dip ? [...moves, dip] : moves, 2, () => {
-      if (to !== null) raf = requestAnimationFrame(rewind)
+      raf = requestAnimationFrame(count)
     })
     return () => {
       cancelAnimationFrame(raf)
@@ -205,8 +220,9 @@ export function DMDisplay() {
     const tick = (now: number) => {
       const dt = Math.max(0, now - last) / 1000
       last = now
-      clock.set(Math.max(0, clock.get() - dt))
-      if (clock.get() <= 0) return advanceRef.current()
+      const left = Math.max(0, (clock.get() ?? 0) - dt)
+      clock.set(left)
+      if (left <= 0) return advanceRef.current()
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -244,6 +260,35 @@ export function DMDisplay() {
     corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId
   const active = entries.filter(isActive)
   const inactive = entries.filter((e) => !isActive(e))
+
+  // The Objectives box ends under the shown panel's content (Unity: a fixed 1949, a screen's
+  // height of empty scroll under a short list), and the scroll there clears the Next button. It
+  // clips what hangs below it (the other panels, the fixed-size frames). While panels slide it
+  // fits the tallest; switched to a shorter one while scrolled down, it keeps what's in view and
+  // only gives up the part below the view.
+  const bottomPad = Math.max(300, height / 2 + NEXT_Y + NEXT_H / 2 + 40)
+  const sliding = trackX !== TRACK_OFFSET[tab]
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const objectivesRef = useRef<HTMLDivElement>(null)
+  const [objectivesH, setObjectivesH] = useState(OBJECTIVES_H)
+  useLayoutEffect(() => {
+    const box = objectivesRef.current
+    const scroller = scrollRef.current
+    if (!box || !scroller) return
+    const shown = [...box.querySelectorAll<HTMLElement>(sliding ? '[data-panel-content]' : `[data-panel="${tab}"] [data-panel-content]`)]
+    const fit = () => {
+      if (!box.offsetWidth || !shown.length) return
+      // Canvas units per measured px, whatever the zoom.
+      const unit = OBJECTIVES_W / box.offsetWidth
+      const wanted = PANEL_TOP + Math.max(...shown.map((c) => c.offsetHeight)) * unit + PANEL_SLACK
+      const inView = (scroller.scrollTop + scroller.clientHeight - box.offsetTop) * unit - bottomPad
+      setObjectivesH(Math.max(wanted, inView))
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    for (const c of shown) observer.observe(c)
+    return () => observer.disconnect()
+  }, [tab, sliding, corruptionsOn, bottomPad])
 
   // ---------------------------------------------------------------- end of the debate
 
@@ -294,17 +339,17 @@ export function DMDisplay() {
 
   return (
     <Screen>
-      <div className="scroll-y" style={{ position: 'absolute', top: 0, bottom: 0, left: -band, right: -band }}>
-        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300, spacing 40, upper centre; padded
-            back to the canvas from the side bands. overflowX clip: the wide Objectives row can't
-            widen the scroll area. */}
+      <div ref={scrollRef} className="scroll-y" style={{ position: 'absolute', top: 0, bottom: 0, left: -band, right: -band }}>
+        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300 (more where the Next button
+            needs it), spacing 40, upper centre; padded back to the canvas from the side bands.
+            overflowX clip: the wide Objectives row can't widen the scroll area. */}
         <div
           style={{
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            padding: `150px ${band}px 300px`,
+            padding: `150px ${band}px ${bottomPad}px`,
             gap: 40,
             overflowX: 'clip',
           }}
@@ -363,7 +408,6 @@ export function DMDisplay() {
             flow
             size={[DECK_W, DECK_H]}
             clock={clock}
-            blank={timerState === 'AllGroupsDone' && !swap}
             state={timerState}
             onPlay={onPlay}
             onStop={onStop}
@@ -389,13 +433,13 @@ export function DMDisplay() {
               when Corruptions are off. */}
           {corruptionsOn && (
             <div style={{ width, flex: 'none', display: 'flex', justifyContent: 'center', overflowX: 'clip' }}>
-            <Rect flow size={[1564, 1949.27]}>
+            <Rect ref={objectivesRef} flow size={[OBJECTIVES_W, objectivesH]} style={{ overflow: 'clip' }}>
               <ObjectiveTabs a={[0, 1, 0, 1]} pos={[782, -118.21]} size={[865.48, 216.42]} selected={tab} onTabChange={setTab} />
               <Rect a={[0, 1, 0, 1]} pos={[782, -1119]} size={[981, 1700]}>
                 <Rect a={STRETCH} pos={[trackX, 0]}>
-                  <AccusationPanel a={[0, 1, 0, 1]} pos={[-535, -686]} size={[800, 1400]} />
-                  <ObjectiveColumn x={465} entries={active} showEmptyCard />
-                  <ObjectiveColumn x={1465} entries={inactive} />
+                  <AccusationPanel a={[0, 1, 0, 1]} pos={[-535, -686]} size={[800, 1400]} data-panel="Accusation" />
+                  <ObjectiveColumn x={465} entries={active} showEmptyCard data-panel="Active" />
+                  <ObjectiveColumn x={1465} entries={inactive} data-panel="Inactive" />
                 </Rect>
               </Rect>
             </Rect>
@@ -404,7 +448,7 @@ export function DMDisplay() {
         </div>
       </div>
 
-      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, -750]} size={[750, 200]} label={t('Next')} onClick={onNext} />}
+      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, NEXT_Y]} size={[750, NEXT_H]} label={t('Next')} onClick={onNext} />}
       {checking && (
         <ConfirmDialog
           message={t('Corruptions_check')}
@@ -422,10 +466,16 @@ export function DMDisplay() {
 }
 
 /** Active / Inactive Objectives container: VerticalLayoutGroup, spacing 50, upper centre. */
-function ObjectiveColumn({ x, entries, showEmptyCard }: { x: number; entries: ObjectiveEntry[]; showEmptyCard?: boolean }) {
+function ObjectiveColumn({ x, entries, showEmptyCard, 'data-panel': panel }: {
+  x: number
+  entries: ObjectiveEntry[]
+  showEmptyCard?: boolean
+  'data-panel': ObjectiveTab
+}) {
   return (
-    <Rect a={[0, 1, 0, 1]} pos={[x, -361]} size={[800, 750]}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 50 }}>
+    <Rect a={[0, 1, 0, 1]} pos={[x, -361]} size={[800, 750]} data-panel={panel}>
+      {/* As tall as its cards (the Objectives box is measured to it). */}
+      <div data-panel-content style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 50 }}>
         {entries.map((e) => (
           <ObjectiveCard key={e.player.id} player={e.player} corruption={e.corruption} />
         ))}

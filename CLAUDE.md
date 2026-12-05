@@ -209,7 +209,10 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
 - Unity "Selected" (sticky pressed look after tapping a normal button) is not reproduced; ToggleButton
   latches (tabs, timer buttons) are, via `selected`.
 - New Game also resets accusation flags (Unity forgot to).
-- Pressed buttons keep an opaque face (Unity's clip faded it to 58%).
+- Pressed buttons keep an opaque face (Unity's clip faded it to 58%), and so do the DM's disabled
+  timer keys (Unity: 15%, which let the deck's black strip split each key in two).
+- The DM screen's Objectives area ends under the shown panel's cards, with room to clear Next
+  (Unity: a fixed 1949 tall, a screen's height of empty scroll under a short list).
 - The selected Versus/Scenario tab is locked down: no hover/press effect.
 - AssignPositions swap buttons press down like the shuffle button (Unity had no transition).
 - DM objective card names auto-shrink and stop short of the points badge (Unity let long names

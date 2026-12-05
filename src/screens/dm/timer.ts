@@ -10,14 +10,15 @@ export function formatTime(seconds: number) {
 /**
  * The counter's seconds, kept outside React state: they change every frame while the timer runs
  * and while it rewinds, and only the counter itself should redraw for that, not the whole screen.
+ * `null`: no time (every group is done), shown as --:--.
  */
 export interface Clock {
-  get(): number
-  set(seconds: number): void
+  get(): number | null
+  set(seconds: number | null): void
   subscribe(listener: () => void): () => void
 }
 
-export function createClock(seconds: number): Clock {
+export function createClock(seconds: number | null): Clock {
   let value = seconds
   const listeners = new Set<() => void>()
   return {

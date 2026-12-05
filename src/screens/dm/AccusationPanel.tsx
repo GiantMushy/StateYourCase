@@ -78,8 +78,9 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
 
   return (
     <Rect {...rect}>
-      {/* VerticalLayoutGroup: spacing 15, upper centre. */}
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 15 }}>
+      {/* VerticalLayoutGroup: spacing 15, upper centre. As tall as its content (the DM screen
+          sizes its Objectives box to it). */}
+      <div data-panel-content style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 15 }}>
         {showTitle && (
           <Text flow size={[750, 120]} fontSize={130} color="#3F3F3FFF">
             {t('Accusation!')}
