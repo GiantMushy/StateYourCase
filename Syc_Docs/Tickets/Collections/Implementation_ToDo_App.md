@@ -3,14 +3,15 @@
 Source: Google Sheet **"Implementation ToDo"** (Sheet1), pulled 2026-11-25. Checked against the code and synced with the sheet on 2026-12-07.
 https://docs.google.com/spreadsheets/d/1YMnKtxNFHG88mgbRSWBU9s8em6CutA3EP35WQztgS6s/edit?gid=0#gid=0
 
-- Only rows with **Scope = App** (65 of 91). Website rows are left out.
+- Only rows with **Scope = App** (76 of 102). Website rows are left out.
+- Rows 93–103 were added to the sheet on 2026-12-07 for work that came from playtesting rather than from a sheet row.
 - **Row** = the row number in the sheet (the header is row 1). Use it to find the item when marking it done.
 - *Wanted* is my reading of the request, not the original text. *UX questions* are what I need answered before building it.
 
 | Status | Count |
 |---|---|
-| Not started | 8 |
-| Completed (not yet tested) | 17 |
+| Not started | 9 |
+| Completed (not yet tested) | 27 |
 | Completed & Tested | 26 |
 | Veto'd | 11 |
 | Out of Scope | 3 |
@@ -38,6 +39,7 @@ Several rows ask for the same thing. They should be decided and marked together.
 | A decision on 3-player scores | 34 |
 | Store accounts, pricing and a release date | 87, 88, 89 |
 | Art or text from the team | 51 (Oliver's logos), 85 (new descriptions), 63 (whether Oliver draws the dice frames) |
+| Deferred to later | 103 (Icelandic translations) |
 | In progress | 90 |
 
 ### P0
@@ -84,7 +86,7 @@ Toto
 - **Status: in progress.**
 - **Wanted:** Find out why the game stutters and fix it.
 - **Done, on `main`:** the menu's frame loop stops when idle; screen transitions run on the GPU, start their clocks after the slow first frame, and on iPhone wait 50 ms longer before they start (Safari's engine hands them to the GPU a few frames late), so slides no longer turn into cuts. The device smoke tests (`npm run ios:smoke`, `node scripts/android-smoke.mjs`) film every animation on simulators and emulators.
-- **Done, on `iOS_Polish_03.12.26` (not merged into `main` yet):**
+- **Done, merged into `main` on 2026-12-07:**
   - The DM screen's tape swap no longer redraws the whole screen every frame. That stalled iPads for about a third of a second after Stop.
   - Pack Selection's swipe and spring-back run on the GPU.
   - Slides use a gentler spring, so one late frame no longer looks like a jump.
@@ -94,6 +96,17 @@ Toto
   - Which phone and which screen were stuttering? I need that to reproduce it, or to confirm it's fixed.
 
 ### P2
+
+#### Row 103 · P2 Feature · Icelandic translations
+Toto · Deferred on 2026-12-07
+- **Wanted:** Translate what is still English in the Icelandic version, and have a native speaker read the Icelandic I wrote.
+- **Still English:** For / Against (Assign Positions, the DM's tapes), Shuffle and All Solo (Assign Groups), "Discussion Moderator" (Assign Groups).
+- **To check:**
+  - "frumvarp" on Topic Selection (a debate topic isn't a bill).
+  - "Búin!" on the corruption screen is feminine only.
+  - "DM Stokkun" uses the English abbreviation; everywhere else the DM is "Þingstjóri".
+  - "Efnis skipting" (chosen by you) and the other new strings: Umferð/Umferðir, Mínúta/Mínútur, the Morfís note, Atkvæði þingstjóra, Best í heild, "næsta þingstjóra" on the hand-off, "Tíminn er búinn!", and the rulebook.
+- **UX questions:** Who reads the Icelandic through?
 
 #### Row 51 · P2 Feature · Redraw the Iceland and Politics pack logos
 Oliver (drawing)
@@ -119,7 +132,7 @@ Toto · Waiting on new text
 
 ## Completed, not yet tested: new features
 
-Rows 2–91 below have been on `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`) and were marked "Completed" in the sheet on 2026-12-07. Row 84 and the new settings were built on 2026-12-07 on `iOS_Polish_03.12.26`. Each needs a test before being marked "Completed & Tested".
+Rows 2–91 below have been on `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`) and were marked "Completed" in the sheet on 2026-12-07. Row 84 and rows 93–102 were built on 2026-12-07 on `iOS_Polish_03.12.26` and merged into `main` the same day. Each needs a test before being marked "Completed & Tested".
 
 #### Row 84 · P2 Feature · A fixed number of rounds; the scoreboard rescales past 500
 Bjarki · Decided 2026-12-07: fixed rounds
@@ -129,7 +142,7 @@ Bjarki · Decided 2026-12-07: fixed rounds
   - The rulebook's "How to win" follows the Rounds setting.
 - **What to test:** A game where someone passes 500: watch the bars and lines rescale during the reveal. A 1-round and a 5-round game.
 
-#### New settings (not in the sheet) · requested 2026-12-07
+#### Rows 93, 94 · P1 / P2 Feature · New settings, and the scoreboard by team · requested 2026-12-07
 - **Team Voting** (on by default). Off: the teams don't vote; only the DM does.
   - With Metrics on, that's the DM's metric vote. Metric points are doubled whenever the teams don't vote, as they already were for two teams (row 24).
   - With Metrics off, the DM gets the teams' voting screen and ranks every team, scored like a team's ballot. The same now happens in two-team games with Metrics off (before, they skipped straight to the scores). The score reveal calls it "Moderator's Votes".
@@ -137,12 +150,12 @@ Bjarki · Decided 2026-12-07: fixed rounds
 - **Morfís** (off by default), at the top of the list: holds Metrics, Corruptions, Team Voting and Topic Rotation off and greys them out, with a note ("Morfís: just debating, no extras"). Their own values come back when Morfís is turned off. DM Shuffle and the counts are unaffected.
 - **Minutes** (1 to 5, default 1): each team's time on the DM screen's timer.
 - **Rounds**: see row 84.
-- All settings are locked from Assign Groups until the final scores, like the others. The list scrolls on a screen too short for it.
-- **Scoreboard by team** (requested 2026-12-07): with Corruptions off (or Morfís), the scoreboard shows one column per team instead of one per player, since the members can't score differently. A one-player team shows its player's name. With DM Shuffle on it stays one column per player (each player's score depends on when they were DM). The key under the header ("Votes" / "Corruptions") is hidden then.
+- All settings are locked from Assign Groups until the final scores, like the others. The list scrolls on a screen too short for it. Since row 100 they are also remembered between launches.
+- **Scoreboard by team** (row 94): with Corruptions off (or Morfís), the scoreboard shows one column per team instead of one per player, since the members can't score differently. A one-player team shows its player's name. With DM Shuffle on it stays one column per player (each player's score depends on when they were DM). The key under the header ("Votes" / "Corruptions") is hidden then.
 - **Icelandic:** Liðskosningar and Efnis skipting were chosen on 2026-12-07. Mine, still to read through: Umferð/Umferðir, Mínúta/Mínútur, "Morfís: bara rökræður, ekkert aukalega", Atkvæði þingstjóra, Best í heild.
 - **What to test:** A Morfís game of 2 rounds: no metrics or corruptions, the DM ranks the teams, round 2 opens on Assign Positions with the same topic and sides, and the scoreboard shows teams. A game with Team Voting off and 3+ teams. The timer at 3 minutes.
 
-#### Playthrough fixes (not in the sheet) · 2026-12-07
+#### Row 95 · P1 Bug · Playthrough fixes · 2026-12-07
 Found by playing nine scripted games (3 to 8 players, many settings), decided 2026-12-07.
 - **DM Shuffle:** the scoreboard now has a column for this round's DM too, so they can be crowned the winner (before, the final DM was left off and someone else could win). The next DM is always someone who has been DM the fewest times, so nobody is DM twice before everyone has been.
 - **Accusations:** a correct accusation counts as soon as the DM taps Correct. Before, tapping Next within a second (during the finger poke) threw it away.
@@ -154,6 +167,18 @@ Found by playing nine scripted games (3 to 8 players, many settings), decided 20
 - **End of the debate:** once every group has spoken, the DM screen lists every corruption under Active, so none are hidden when the DM is asked whether they're all marked (Speech and Betrayal used to drop to Inactive).
 - **Fewer hand-offs:** the DM isn't asked to take a phone they already hold: before the DM screen with Corruptions off, and before the DM's vote after the objections.
 - **What to test:** A DM Shuffle game where the last DM is leading. A correct accusation with Next tapped straight away. An 8-player all-solo game with Team Voting off (seven teams, three picks). A 3-team round where the votes go in a circle (all three get 75). A wrong accusation from someone on 0 points.
+
+#### Rows 96–102 · Second playthrough fixes · 2026-12-07
+Toto · Found by playing ten more scripted games (3 to 8 players, every setting combination not yet tried), chosen by you the same day. Played through once more by hand in the browser.
+- **Row 96 · P2 Bug · Long names.** 12-character names now shrink to fit instead of running under the name list's edit icon, out of the cards on Assign Groups and Assign Positions, or breaking mid-word on the hand-off screen, the voting cards and under the scoreboard bars. Under the bars a very long name comes out small (about 60% size): the room is fixed by the 70° slant, left as is.
+- **Row 97 · P1 Feature · Time's up on the DM timer.** When a team's time runs out, 00:00 blinks red, the tape darkens under "Time's up!", the deck jolts and the phone buzzes lightly. Play stays down and Pause is disabled until the DM presses Stop, which loads the next tape (before, the next tape loaded at once). The buzz uses Capacitor's Haptics plugin (iPhones can't vibrate from a web page): the iOS and Android apps need a rebuild to get it.
+- **Row 98 · P2 Feature · DM Shuffle hand-off.** A new DM's hand-off reads "Hand the Phone to / the next DM / [name]". The first DM and the mid-round hand-offs are unchanged.
+- **Row 99 · P2 Feature · The last vote fills itself.** When the slots and cards are equal in number (a team ranking the other two or three teams, or the DM ranking two or three), the last card glides into the last slot. Clicking either it or the voter's last pick sends both back; dragging one onto the other swaps them. The DM's metric picks are unchanged.
+- **Row 100 · P2 Feature · Settings are remembered** between app launches (local storage).
+- **Row 101 · P3 Feature · This round's DM is faded on the scoreboard** (DM Shuffle only): their column and name, until the final board's winners show.
+- **Row 102 · P2 Bug · Typo:** "Let's try this again..." on the New Game title card.
+- **What to test:** On a phone: let a team's time run out (feel the buzz in the app build), play a DM Shuffle game into round 2, vote with 3 teams, close and reopen the app to check the settings, and enter a 12-letter name.
+- **Found but not taken up:** the 7th and 8th scoreboard columns sit under the scale numbers (already Veto'd as row 43); going back from Assign Positions clears the DM's metric picks; DM Shuffle can't be turned on from the final scoreboard after a game with teams; the rulebook doesn't explain scoring; DM Shuffle with fewer rounds than players favours whoever is never DM.
 
 #### Rows 2, 50, 81 · P0 Bug / P1 / P2 · Rulebook rebuilt as translated text
 Toto (2, 50) · All (81)
