@@ -57,6 +57,13 @@ const CROWN_SILVER = '#E8EDF2FF'
 const CROWN_BOB_HALF = Math.PI / 2.5
 const CROWN_BOB = `crown-bob ${CROWN_BOB_HALF}s cubic-bezier(0.37, 0, 0.63, 1) ${-CROWN_BOB_HALF / 2}s infinite alternate`
 const LOSER_DIM_ALPHA = 0.5
+/** DM Shuffle: this round's DM's column and name (not in Unity, which had no DM column). */
+const DM_ALPHA = 0.45
+/**
+ * The rotated names shrink until their longest word fits its 150-unit line (Unity: always 36, so a
+ * long name broke mid-word over two or three lines and ran into its neighbours').
+ */
+const NAME_SIZE = [18, 36] as const
 
 // Not in Unity: each phase is named in the middle of the screen, then lands with a shake.
 /** The callout pops in past full size and settles. */
@@ -199,7 +206,7 @@ export function Scoreboard() {
   const header = useLocalized({ sprite: 'Scoreboard', size: [1108, 215] as V2 }, { sprite: 'Stigatafla', size: [990, 270] as V2 })
 
   // OnEnable: rows, round and game-over are resolved once per visit.
-  const [{ rows, round, gameOver, metrics, dmVoted, startScale, corruptions }] = useState(() => {
+  const [{ rows, round, gameOver, metrics, dmVoted, startScale, corruptions, dmRow }] = useState(() => {
     const s = useGame.getState()
     // Teams, not their members, when nothing tells the members apart: Corruptions off (and no DM
     // Shuffle, which moves players in and out of the DM's seat, where they score nothing).
@@ -216,9 +223,14 @@ export function Scoreboard() {
       dmVoted: s.isDMRankVoting,
       startScale: scaleFor({ old: rows.map((r) => r.oldScore), group: rows.map(() => 0), corr: rows.map(() => 0) }),
       corruptions,
+      // This round's DM, whose column (DM Shuffle only) is faded: they sat the round out.
+      dmRow: dmShuffle ? rows.findIndex((r) => r.player.id === M.dmId(game)) : -1,
     }
   })
   const showOld = round > 1
+  // Once the game is over the winners stand out and the rest dim (Unity); until then only this
+  // round's DM is faded.
+  const columnAlpha = (i: number) => (winners.length ? (winners.includes(i) ? 1 : LOSER_DIM_ALPHA) : i === dmRow ? DM_ALPHA : 1)
   const pitch = rows.length > 7 ? COLUMN_PITCH_8 : COLUMN_PITCH
   const [incrementers, setIncrementers] = useState<(string | null)[]>(() => rows.map(() => null))
   // Everyone tied for first: the crowned leaders, and the winners once the game is over.
@@ -415,7 +427,7 @@ export function Scoreboard() {
               pivot={[0, 0]}
               pos={[COLUMN_X0 + i * pitch, 4]}
               size={[90, 1100]}
-              style={{ opacity: winners.length > 0 && !winners.includes(i) ? LOSER_DIM_ALPHA : 1 }}
+              style={{ opacity: columnAlpha(i) }}
             >
               {showOld && <Bar barRef={(el) => void (cols.current[i].old = el)} sprite="Group Score Bar" color={OLD_COLORS[i]} />}
               <Bar barRef={(el) => void (cols.current[i].group = el)} sprite="Group Score Bar" color="#FFFFFFFF" />
@@ -457,9 +469,10 @@ export function Scoreboard() {
               rot={70}
               font="Liberation"
               bold
-              fontSize={36}
+              auto={NAME_SIZE}
               color="#282728FF"
               align="Right"
+              style={!winners.length && i === dmRow ? { opacity: DM_ALPHA } : undefined}
             >
               {row.name}
             </Text>

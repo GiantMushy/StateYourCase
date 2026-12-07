@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as M from './model'
-import { DEFAULT_SETTINGS, isOn, keepsTopic, useGame } from './store'
+import { DEFAULT_SETTINGS, isOn, keepsTopic, loadSettings, SETTINGS_KEY, useGame } from './store'
 
 const initial = useGame.getState()
 
@@ -39,6 +39,28 @@ describe('settings', () => {
     setCount('rounds', 9)
     setCount('timerMinutes', 0)
     expect(useGame.getState().settings).toMatchObject({ rounds: 5, timerMinutes: 1 })
+  })
+
+  it('loads saved settings, keeping defaults for anything missing, out of range or unreadable', () => {
+    const store = (text: string | null) => ({ getItem: () => text, setItem: () => {} })
+    expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS)
+    expect(loadSettings(store('{nope'))).toEqual(DEFAULT_SETTINGS)
+    const saved = loadSettings(store(JSON.stringify({ morfis: true, metrics: 'yes', rounds: 9, timerMinutes: 2, extra: 1 })))
+    expect(saved).toEqual({ ...DEFAULT_SETTINGS, morfis: true, rounds: 5, timerMinutes: 2 })
+  })
+
+  it('saves every change for the next launch', () => {
+    const items = new Map<string, string>()
+    const fake = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) }
+    vi.stubGlobal('localStorage', fake)
+    try {
+      useGame.getState().setSetting('dmShuffle', true)
+      useGame.getState().setCount('timerMinutes', 3)
+      expect(loadSettings(fake)).toMatchObject({ dmShuffle: true, timerMinutes: 3 })
+      expect(items.has(SETTINGS_KEY)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('locks every setting while a game runs', () => {

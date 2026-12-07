@@ -13,6 +13,8 @@ export interface MutexInfo {
   /** 'I am ' or 'We are ' — localized at display time. */
   prefix: 'I am ' | 'We are '
   next: Screen
+  /** DM Shuffle's new moderator: "Hand the phone to the next DM". */
+  nextDm?: boolean
 }
 
 /** A group's hand-off says "We are" for a team, "I am" for a one-player group (Unity: always "We are"). */
@@ -34,7 +36,7 @@ export interface TopicChoice {
   shufflesRemaining: number
 }
 
-/** Menu → Settings. Not in Unity; they persist across games (not across app launches). */
+/** Menu → Settings. Not in Unity; they persist across games and app launches (local storage). */
 export interface Settings {
   /** A plain debate, as in a debate club: holds Metrics, Corruptions, Team Voting and Topic Rotation off. */
   morfis: boolean
@@ -67,6 +69,42 @@ export const DEFAULT_SETTINGS: Settings = {
 export const COUNT_RANGE: Record<CountKey, readonly [number, number]> = { rounds: [1, 5], timerMinutes: [1, 5] }
 /** What Morfís holds off. */
 export const MORFIS_OFF: readonly SettingKey[] = ['metrics', 'corruptions', 'teamVoting', 'topicRotation']
+
+/** Where the settings are kept between launches (the web view's local storage, in the apps too). */
+export const SETTINGS_KEY = 'stateyourcase.settings'
+type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>
+const storage = (): KeyValueStore | null => (typeof localStorage === 'undefined' ? null : localStorage)
+
+/**
+ * The saved settings, each checked against its type and range; anything missing or unreadable
+ * (no storage, private browsing, an older or damaged save) keeps its default.
+ */
+export function loadSettings(store: KeyValueStore | null = storage()): Settings {
+  const settings = { ...DEFAULT_SETTINGS }
+  try {
+    const saved: unknown = JSON.parse(store?.getItem(SETTINGS_KEY) ?? 'null')
+    if (!saved || typeof saved !== 'object') return settings
+    const value = (key: keyof Settings) => (saved as Record<string, unknown>)[key]
+    for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+      const v = value(key)
+      if (key === 'rounds' || key === 'timerMinutes') {
+        const [min, max] = COUNT_RANGE[key]
+        if (typeof v === 'number' && Number.isFinite(v)) settings[key] = Math.min(max, Math.max(min, Math.round(v)))
+      } else if (typeof v === 'boolean') settings[key] = v
+    }
+  } catch {
+    // Unreadable: the defaults.
+  }
+  return settings
+}
+
+function saveSettings(settings: Settings, store: KeyValueStore | null = storage()) {
+  try {
+    store?.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  } catch {
+    // Storage full or blocked: they last until the app closes, as before.
+  }
+}
 
 /** Whether a rule is in force. Morfís holds its four off; their own values come back when it is turned off. */
 export const isOn = (s: Settings, key: SettingKey) => s[key] && !(s.morfis && MORFIS_OFF.includes(key))
@@ -144,7 +182,7 @@ interface Store {
   shuffleTopics: () => void
   selectTopic: () => void
   setMetrics: (metrics: Metric[]) => void
-  startMutex: (name: string, prefix: MutexInfo['prefix'], next: Screen, kind?: NavKind) => void
+  startMutex: (name: string, prefix: MutexInfo['prefix'], next: Screen, kind?: NavKind, nextDm?: boolean) => void
   exitMutex: () => void
   startCorruptionSequence: () => void
   advanceCorruptionSequence: () => void
@@ -230,7 +268,7 @@ export const useGame = create<Store>()(
       gameMode: 'Local',
       ownedPacks: ['Default'],
       game: M.createGameData(loadTopics(), loadCorruptions()),
-      settings: { ...DEFAULT_SETTINGS },
+      settings: loadSettings(),
       settingsLocked: false,
 
       nextPlayerId: 0,
@@ -343,8 +381,8 @@ export const useGame = create<Store>()(
 
       setMetrics: (metrics) => set((s) => void (s.game.selectedMetrics = metrics)),
 
-      startMutex: (name, prefix, next, kind) => {
-        set((s) => void (s.mutex = { name, prefix, next }))
+      startMutex: (name, prefix, next, kind, nextDm) => {
+        set((s) => void (s.mutex = { name, prefix, next, ...(nextDm && { nextDm }) }))
         get().setScreen('PlayerMutex', kind)
       },
       exitMutex: () => {
@@ -443,8 +481,8 @@ export const useGame = create<Store>()(
           })
           // With Topic Rotation off the topic carries on, so the round opens past Topic Selection.
           const first = keepsTopic(get()) ? afterTopic() : 'TopicSelection'
-          // A new DM has to be handed the phone first.
-          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', first, 'nextRound')
+          // A new DM has to be handed the phone first, and told they're the DM now.
+          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', first, 'nextRound', true)
           else get().setScreen(first, 'nextRound')
         } else {
           get().setScreen('Scoreboard', 'nextRound')
@@ -473,6 +511,11 @@ export const useGame = create<Store>()(
     }
   }),
 )
+
+// Every settings change is saved for the next launch.
+useGame.subscribe((s, prev) => {
+  if (s.settings !== prev.settings) saveSettings(s.settings)
+})
 
 /** Convenience selectors. */
 export const selectDm = (s: Store) => s.game.players[M.dmId(s.game)]

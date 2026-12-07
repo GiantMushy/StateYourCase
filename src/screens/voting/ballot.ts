@@ -5,6 +5,9 @@
 // another while the group could still fill one more; and a clone sent back to the grid stays
 // there as the group's card unless the group already has one there (Unity destroyed it, leaving
 // a group still in a slot with no card to pick it again).
+// Also not in Unity: when a ranking ballot has as many slots as cards (a team ranking the other
+// two or three, the DM ranking two or three teams), the last card goes into the last slot by
+// itself. Taking either it or the voter's last pick out again sends both back to the grid.
 
 export interface Card {
   /** React key; clones get a fresh key each time they are spawned (Unity Instantiate). */
@@ -23,6 +26,12 @@ export interface Ballot {
   dm: boolean
   maxSelections: number
   cloneSeq: number
+  /** The card that went into the last free slot by itself (only one card was left), or null. */
+  auto: string | null
+  /** The card the voter last moved from the grid into a slot. */
+  lastPick: string | null
+  /** Cards the last action moved by itself (filled in or sent back), for the screen to animate. */
+  moved: string[]
 }
 
 /** `dmSlots`: the DM's metric picks, 2 or (with Best Overall) 3. */
@@ -33,8 +42,14 @@ export function createBallot(choiceCount: number, dm: boolean, dmSlots: 2 | 3 = 
     dm,
     maxSelections: dm ? dmSlots : choiceCount <= 2 ? 2 : 3,
     cloneSeq: 0,
+    auto: null,
+    lastPick: null,
+    moved: [],
   }
 }
+
+/** Every card must take a slot, so the last one has no choice left (never with the DM's clones). */
+const isForced = (b: Ballot) => !b.dm && b.cards.length === b.maxSelections
 
 const cardOf = (b: Ballot, key: string) => b.cards.find((c) => c.key === key)
 
@@ -69,8 +84,22 @@ function moveToSlot(b: Ballot, key: string, slot: number) {
   if (b.dm && card) spawnClone(b, card.group)
 }
 
+const unslot = (b: Ballot, key: string) => void (b.slots = b.slots.map((s) => (s === key ? null : s)))
+
 function moveToGrid(b: Ballot, key: string) {
-  b.slots = b.slots.map((s) => (s === key ? null : s))
+  unslot(b, key)
+  // The automatic last pick only stands while the ballot is full: it goes back with the card
+  // taken out, or (taken out itself) with the voter's last pick, so it isn't put straight back.
+  const auto = b.auto
+  if (auto !== null) {
+    b.auto = null
+    const inSlot = (k: string | null | undefined): k is string => !!k && k !== key && slotOf(b, k) >= 0
+    const partner = auto !== key ? auto : inSlot(b.lastPick) ? b.lastPick : [...b.slots].reverse().find(inSlot)
+    if (inSlot(partner)) {
+      unslot(b, partner)
+      b.moved.push(partner)
+    }
+  }
   const card = cardOf(b, key)
   if (!b.dm || !card) return
   // An original takes its clones with it; a clone returning to the grid is destroyed unless it
@@ -79,13 +108,35 @@ function moveToGrid(b: Ballot, key: string) {
   else if (inGrid(b, card.group).length > 1) b.cards = b.cards.filter((c) => c !== card)
 }
 
+/** A forced ballot with one free slot and one card left: that card takes the slot. */
+function fillLast(b: Ballot) {
+  if (!isForced(b) || b.auto !== null) return
+  const empty = b.slots.slice(0, b.maxSelections).flatMap((s, i) => (s === null ? [i] : []))
+  const left = b.cards.filter((c) => slotOf(b, c.key) < 0)
+  if (empty.length !== 1 || left.length !== 1) return
+  b.slots[empty[0]] = left[0].key
+  b.auto = left[0].key
+  b.moved.push(left[0].key)
+}
+
+/** Every voter action: what it moved by itself starts afresh, and the last slot may fill. */
+function act(b: Ballot, action: () => void) {
+  b.moved = []
+  action()
+  fillLast(b)
+}
+
 /** Short click: toggle between the grid and the topmost free slot. */
 export function clickCard(b: Ballot, key: string) {
-  if (slotOf(b, key) >= 0) moveToGrid(b, key)
-  else {
-    const empty = firstEmptySlot(b)
-    if (empty >= 0) moveToSlot(b, key, empty)
-  }
+  act(b, () => {
+    if (slotOf(b, key) >= 0) moveToGrid(b, key)
+    else {
+      const empty = firstEmptySlot(b)
+      if (empty < 0) return
+      moveToSlot(b, key, empty)
+      b.lastPick = key
+    }
+  })
 }
 
 /**
@@ -93,16 +144,22 @@ export function clickCard(b: Ballot, key: string) {
  * from the grid the occupant is displaced back to the grid.
  */
 export function placeInSlot(b: Ballot, key: string, slotIndex: number) {
-  const idx = slotIndex - 1
-  const current = slotOf(b, key)
-  const occupant = b.slots[idx]
-  if (occupant === key) return
-  if (current >= 0) b.slots[current] = null
-  if (occupant !== null) {
-    if (current >= 0) moveToSlot(b, occupant, current)
-    else moveToGrid(b, occupant)
-  }
-  moveToSlot(b, key, idx)
+  act(b, () => {
+    const idx = slotIndex - 1
+    const current = slotOf(b, key)
+    const occupant = b.slots[idx]
+    if (occupant === key) return
+    if (current >= 0) b.slots[current] = null
+    if (occupant !== null) {
+      if (current >= 0) moveToSlot(b, occupant, current)
+      else moveToGrid(b, occupant)
+    }
+    moveToSlot(b, key, idx)
+    if (current < 0) b.lastPick = key
+  })
 }
 
-export const returnToGrid = moveToGrid
+/** Dropped on the grid (or clicked out of its slot). */
+export function returnToGrid(b: Ballot, key: string) {
+  act(b, () => moveToGrid(b, key))
+}

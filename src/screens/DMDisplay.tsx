@@ -9,14 +9,16 @@ import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
 import { isOn, useGame } from '../game/store'
 import type { Corruption, CorruptionType, Player } from '../game/types'
+import { buzz } from '../haptics'
 import { useLang, useT } from '../i18n'
-import { setOff } from '../shell/motion'
+import { reducedMotion, setOff } from '../shell/motion'
 import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic, lerp } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type RectProps } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
+import { ScriptLabel } from '../ui/ScriptLabel'
 import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { AccusationPanel } from './dm/AccusationPanel'
@@ -44,6 +46,10 @@ const swapAt = (u: number) => ({
   enter: easeOutCubic(clamp01((u - 0.4) / 0.38)),
   drop: easeInCubic(clamp01((u - 0.8) / 0.2)),
 })
+/** Time's up: the deck jolts sideways (a transform, so it doesn't fight the landing dip's translate). */
+const DECK_SHAKE: Keyframe[] = [0, -14, 11, -7, 4, 0].map((x) => ({ transform: `translateX(${x}px)` }))
+/** "Time's up!" over the tape, in the word art's lettering. */
+const TIME_UP = { fontSize: 150, maxWidth: 700 }
 /** After the last group, the counter shows --:-- once the tape is this far along its way out. */
 const BLANK_AT_EXIT = 0.15
 /** The swap's animations are these curves sampled every 20 ms. */
@@ -223,7 +229,14 @@ export function DMDisplay() {
       last = now
       const left = Math.max(0, (clock.get() ?? 0) - dt)
       clock.set(left)
-      if (left <= 0) return advanceRef.current()
+      // Out of time: the deck stops with the tape still in (Unity loaded the next one at once),
+      // shows it and buzzes; Stop moves on.
+      if (left <= 0) {
+        setTimerState('TimeUp')
+        buzz()
+        if (!reducedMotion()) deckRef.current?.animate(DECK_SHAKE, { duration: 380 })
+        return
+      }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -240,7 +253,7 @@ export function DMDisplay() {
   }
   const onStop = () => {
     if (swap) return
-    if (timerState === 'Running' || timerState === 'Paused') advanceToNextGroup()
+    if (timerState === 'Running' || timerState === 'Paused' || timerState === 'TimeUp') advanceToNextGroup()
   }
 
   // ---------------------------------------------------------------- objectives
@@ -420,6 +433,7 @@ export function DMDisplay() {
               <TapeInWell key={current.id} ref={currentRef} group={current} players={playersOf(current.id)} spinning={timerState === 'Running'} />
             )}
             {incoming && <TapeInWell key={incoming.id} ref={incomingRef} group={incoming} players={playersOf(incoming.id)} spinning={false} />}
+            {timerState === 'TimeUp' && <TimeUp text={t('DM_time_up')} />}
             {timerState === 'AllGroupsDone' && (
               <div ref={doneRef} style={{ position: 'absolute', inset: 0 }}>
                 <Text a={STRETCH} fontSize={70} color="#9E9E9EFF" margin={[60, 0, 60, 0]}>
@@ -485,6 +499,23 @@ function ObjectiveColumn({ x, entries, showEmptyCard, 'data-panel': panel }: {
         {showEmptyCard && entries.length === 0 && <NoCorruptionsCard />}
       </div>
     </Rect>
+  )
+}
+
+/**
+ * Over the tape once its time has run out (not in Unity): the tape darkens and "Time's up!" lands
+ * on it. It stays until the DM presses Stop.
+ */
+function TimeUp({ text }: { text: string }) {
+  return (
+    <>
+      <Rect size={[CASSETTE_W, CASSETTE_H]} className="timeup-fade" style={{ pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: 56, background: 'rgba(30, 30, 30, 0.5)' }} />
+      </Rect>
+      <div className="timeup-pop" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+        <ScriptLabel text={text} pos={[0, 0]} maxWidth={TIME_UP.maxWidth} fontSize={TIME_UP.fontSize} />
+      </div>
+    </>
   )
 }
 

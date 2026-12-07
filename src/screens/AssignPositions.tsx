@@ -87,7 +87,8 @@ function GroupCard({ group, players, positionLabel, onSwap }: { group: Group; pl
     <Rect flow size={[880, height]} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: ROW_SPACING }}>
       <FrameLayers />
       <Rect flow size={[879.61, NAME_ROW_H]}>
-        <Text a={[0, 0, 0, 1]} pos={[217.97, 0]} size={[435.93, 0]} fontSize={55} color="#282828FF" align="TopLeft" margin={[25.503, 19.224, 0, 0]}>
+        {/* One line: a long name shrinks (Unity broke it mid-word onto a second line). */}
+        <Text a={[0, 0, 0, 1]} pos={[217.97, 0]} size={[435.93, 0]} auto={[30, 55]} nowrap color="#282828FF" align="TopLeft" margin={[25.503, 19.224, 0, 0]}>
           {group.name}
         </Text>
         <SwapButton onClick={onSwap} />
@@ -99,7 +100,8 @@ function GroupCard({ group, players, positionLabel, onSwap }: { group: Group; pl
         <Rect key={p.id} flow size={[700, NAME_ROW_H]}>
           <Img a={STRETCH} size={[-2, -2]} sprite="Button Background Default" color="#D9D9D9FF" sliced ppu={1.3} spritePpu={220} />
           <Img sprite="Button Border Pressed Default" color="#282828FF" sliced ppu={1.3} spritePpu={220} />
-          <Text auto={[18, 72]} color="#282828FF">
+          {/* Clear of the pill's rounded ends, which a 12-letter name used to touch. */}
+          <Text auto={[18, 72]} color="#282828FF" margin={[40, 0, 40, 0]}>
             {p.name}
           </Text>
         </Rect>

@@ -35,6 +35,8 @@ import {
 import { TmpInput } from './startLocal/TmpInput'
 
 const CARD_SIZE = [815.59, 134.12] as const
+/** Keeps a card's name 50 units inside each end of its pill (left 5 + 50, right 50 − 27.8). */
+const CARD_TEXT_MARGIN = [55, 0, 22.2, 0] as const
 /**
  * A hovered drop target brightens its fill (Unity tinted the see-through frame's outline
  * #CCF2FF, AssignGroupsController.HighlightTint).
@@ -43,6 +45,8 @@ const HOVER_FILL = '#E3F9F8FF'
 /** The "new group" box at the bottom: a one-name group's height, less the card. */
 const GHOST_SIZE = [880, 200] as const
 const GROUP_NAME_LIMIT = 12
+/** The group name field's text area (486.31 − 99.76 − 23.61 wide): a longer name is drawn smaller. */
+const GROUP_NAME_TEXT_WIDTH = 486.31 - 99.76 - 23.61 - 2
 /** How long the DM Shuffle refusal message stays up. */
 const DROP_ERROR_MS = 2500
 
@@ -277,6 +281,7 @@ function GroupName({ value, placeholder, onChange }: { value: string; placeholde
         <Rect a={STRETCH} pos={[1.81, -0.5]} size={[-23.61, -13]} style={{ overflow: 'hidden' }}>
           <TmpInput
             inputRef={input}
+            fit={GROUP_NAME_TEXT_WIDTH}
             value={value}
             onChange={onChange}
             onEndEdit={() => {}}
@@ -308,7 +313,9 @@ function CardVisual({ name }: { name: string }) {
       <Img a={STRETCH} pos={[272.78, 0]} size={[-491.88, 0]} sprite="Button Border Pressed Square" color="#282828FF" sliced ppu={1.4} spritePpu={180} />
       <Img a={STRETCH} pos={[-22.02, 0]} size={[-154.79, -10]} sprite="Button Background Default" color="#D9D9D9FF" sliced ppu={1.1} spritePpu={180} />
       <Img a={STRETCH} pos={[-22.06, 0]} size={[-144.89, 0]} sprite="Button Border Pressed Default" color="#424242FF" sliced ppu={1.1} spritePpu={180} />
-      <Text a={STRETCH} pos={[-38.42, 0]} size={[-177.61, 0]} fontSize={72} auto={[18, 72]} color="#414141FF">
+      {/* Unity's text box started 5 units outside the pill: kept clear of its rounded ends, a long
+          name shrinks inside it (and a short one sits centred on the pill). */}
+      <Text a={STRETCH} pos={[-38.42, 0]} size={[-177.61, 0]} fontSize={72} auto={[18, 72]} color="#414141FF" margin={CARD_TEXT_MARGIN}>
         {name}
       </Text>
       <Img a={[1, 0.5, 1, 0.5]} pos={[-45.4, 0]} size={[56.41, 102]} scale={0.7} sprite="drag_icon_0" />
