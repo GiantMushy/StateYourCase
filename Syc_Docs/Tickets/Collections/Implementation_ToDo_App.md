@@ -1,36 +1,19 @@
 # Implementation ToDo: App items
 
-Source: Google Sheet **"Implementation ToDo"** (Sheet1), pulled 2026-11-25. Re-checked against the sheet and the code on 2026-12-07.
+Source: Google Sheet **"Implementation ToDo"** (Sheet1), pulled 2026-11-25. Checked against the code and synced with the sheet on 2026-12-07.
 https://docs.google.com/spreadsheets/d/1YMnKtxNFHG88mgbRSWBU9s8em6CutA3EP35WQztgS6s/edit?gid=0#gid=0
 
 - Only rows with **Scope = App** (65 of 91). Website rows are left out.
 - **Row** = the row number in the sheet (the header is row 1). Use it to find the item when marking it done.
 - *Wanted* is my reading of the request, not the original text. *UX questions* are what I need answered before building it.
-- *In the sheet* is the sheet's Status column on 2026-12-07; *Actually* is where the work really stands.
 
-| Status | In the sheet | Actually |
-|---|---|---|
-| Not started | 21 | 10 |
-| Built, not yet tested | – | 9 |
-| Completed (not yet tested) | 7 | 7 |
-| Completed & Tested | 25 | 26 |
-| Veto'd | 9 | 10 |
-| Out of Scope | 3 | 3 |
-
-## Sheet updates needed
-
-The sheet is behind on these rows. Change them there, then remove them from this table.
-
-| Row | Sheet says | Should say | Why |
-|---|---|---|---|
-| 2, 50, 81 | Not started | Completed | Rulebook rebuilt as translated text (on `main` since 2026-12-03) |
-| 25, 59 | Not started | Completed | Stars replace "1" and "2" on the metric slots (on `main`) |
-| 52 | Not started | Completed | Metric Selection's note comes first (on `main`) |
-| 54 | Not started | Completed | Party metric words (on `main`) |
-| 82 | Not started | Completed | Solid group frames (on `main`); covers out-of-scope row 58 |
-| 91 | Not started | Completed | "Any objections?" screen before voting (on `main`) |
-| 28 | Not started | Completed & Tested | Scoreboard pace confirmed fixed on 2026-12-03 |
-| 92 | Not started | Veto'd | Teams stay fixed for the whole game (decided 2026-12-03) |
+| Status | Count |
+|---|---|
+| Not started | 10 |
+| Completed (not yet tested) | 16 |
+| Completed & Tested | 26 |
+| Veto'd | 10 |
+| Out of Scope | 3 |
 
 ## Overlapping items
 
@@ -148,9 +131,9 @@ All · Dev note: "???" · Related to rows 34 and 84
 
 ---
 
-## Built, not yet tested
+## Completed, not yet tested: new features
 
-On `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`). The sheet still says "Not started" for these.
+On `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`); marked "Completed" in the sheet on 2026-12-07. Each needs a test before being marked "Completed & Tested".
 
 #### Rows 2, 50, 81 · P0 Bug / P1 / P2 · Rulebook rebuilt as translated text
 Toto (2, 50) · All (81)
@@ -197,7 +180,7 @@ Toto
 
 ---
 
-## Completed, not yet tested
+## Completed, not yet tested: fixes
 
 Status is "Completed"; these need a test before being marked "Completed & Tested".
 
@@ -228,7 +211,7 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | 23 | P1 Bug | Betrayal checkbox on the DM screen is red, not green |
 | 24 | P1 Bug | Metric points doubled when there are only two teams |
 | 26 | P1 Feature | Objectives taken by an accusation show "Points Stolen" |
-| 28 | P1 Bug | Scoreboard pace (confirmed fixed 2026-12-03; the sheet still says Not started) |
+| 28 | P1 Bug | Scoreboard pace (confirmed fixed 2026-12-03) |
 | 31 | P1 Feature | Shuffle / All Solo: player cards fly to their new places, one after another |
 | 36 | P1 Feature | "I'm done" button text |
 | 37 | P1 Bug | Debate Time hand-over between groups: the cassette deck (confirmed fixed 2026-12-03) |
@@ -258,4 +241,4 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | 60 | P3 Feature | Veto'd | Assign Positions scrolls far too far | Non-issue; the new app also only scrolls until the last team reaches mid-screen |
 | 64 | P3 Feature | Veto'd | Drop the local/online explanation text | Keep it |
 | 65 | P3 Feature | Veto'd | Skip the "Hand the phone to the DM" screen | Keep it (dummy-proofing) |
-| 92 | P0 Bug | Veto'd | Change teams or the DM mid-game without restarting | Teams stay fixed for the whole game; the DM can already change each round with DM Shuffle (decided 2026-12-03; the sheet still says Not started) |
+| 92 | P0 Bug | Veto'd | Change teams or the DM mid-game without restarting | Teams stay fixed for the whole game; the DM can already change each round with DM Shuffle (decided 2026-12-03) |
