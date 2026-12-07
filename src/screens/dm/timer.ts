@@ -1,4 +1,5 @@
-export type TimerState = 'Stopped' | 'Running' | 'Paused' | 'AllGroupsDone'
+/** `TimeUp`: the turn's time ran out; the tape stays in until the DM presses Stop. */
+export type TimerState = 'Stopped' | 'Running' | 'Paused' | 'TimeUp' | 'AllGroupsDone'
 
 /** UpdateTimerText: whole minutes and seconds, floored. */
 export function formatTime(seconds: number) {

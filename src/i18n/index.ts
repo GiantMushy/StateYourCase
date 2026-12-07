@@ -9,6 +9,8 @@ type Entry = { en: string; is: string }
 const CODE_STRINGS = {
   IAmPrefix: { en: 'I am ', is: 'Ég er ' },
   WeArePrefix: { en: 'We are ', is: 'Við erum ' },
+  /** Under "Hand the Phone to" when DM Shuffle has picked a new moderator. */
+  Mutex_next_dm: { en: 'the next DM', is: 'næsta þingstjóra' },
   Civilian: { en: 'Civilian', is: 'Borgari' },
   CivilianText: { en: 'You have no corruption. Debate honestly!', is: 'Þú hefur enga spillingu. Rökræddu heiðarlega!' },
   SpeechType: { en: 'Speech', is: 'Ræða' },
@@ -51,6 +53,7 @@ const CODE_STRINGS = {
   Settings_morfis_note: { en: 'Morfís: just debating, no extras', is: 'Morfís: bara rökræður, ekkert aukalega' },
   Settings_locked: { en: 'Locked until the game ends', is: 'Læst þar til leiknum lýkur' },
   Settings_dm_shuffle_teams: { en: 'DM Shuffle needs every team to be one player', is: 'DM Stokkun krefst eins leikmanns í hverju liði' },
+  DM_time_up: { en: "Time's up!", is: 'Tíminn er búinn!' },
   DM_all_groups_done: { en: 'Every group has made its case', is: 'Allir hópar hafa flutt mál sitt' },
   DM_shuffle_drop_error: { en: 'DM Shuffle is on: teams can only have one player', is: 'DM Stokkun er á: aðeins einn leikmaður í hverju liði' },
   // Rulebook (Unity showed one English image, "Frame 8").
@@ -118,7 +121,7 @@ const CODE_STRINGS = {
   // Transition title cards (Unity: English only).
   Transition_round: { en: 'Round {0}', is: 'Umferð {0}' },
   Transition_new_game: { en: 'Starting New Game!', is: 'Nýr leikur hefst!' },
-  Transition_try_again: { en: 'Lets try this again...', is: 'Reynum aftur...' },
+  Transition_try_again: { en: "Let's try this again...", is: 'Reynum aftur...' },
 } satisfies Record<string, Entry>
 
 const TABLE: Record<string, Entry> = { ...(gametext as Record<string, Entry>), ...CODE_STRINGS }

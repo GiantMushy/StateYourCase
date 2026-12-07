@@ -6,11 +6,12 @@
 // card's grid home. Cards are clicked (grid <-> first free slot) or dragged onto slots / the
 // grid. Slot bookkeeping lives in voting/ballot.ts.
 import { produce } from 'immer'
-import { useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import type { Metric } from '../game/types'
 import { METRIC_NAMES, useLocalized, useT } from '../i18n'
+import { flyHome } from '../shell/motion'
 import { Button3D } from '../ui/Button3D'
 import { DragGhost } from '../ui/DragLayer'
 import { toStagePoint, useDragGesture, type DragPoint } from '../ui/drag'
@@ -104,7 +105,8 @@ function CardVisual({ index, name, color, brightness = 1 }: { index: number; nam
         spritePpu={180}
         style={{ filter: brightness < 1 ? `brightness(${brightness})` : undefined, transition: 'filter 0.1s linear' }}
       />
-      <Text fontSize={170} auto={[110, 170]} color="#323232FF" margin={CAPTION_MARGINS[index]}>
+      {/* Down to 60 (Unity 110), so a 12-letter name shrinks onto one line instead of splitting. */}
+      <Text fontSize={170} auto={[60, 170]} color="#323232FF" margin={CAPTION_MARGINS[index]}>
         {name}
       </Text>
       <Img sprite="Button Border Pressed Default" color="#282828FF" sliced spritePpu={180} />
@@ -230,6 +232,31 @@ export function Voting() {
   const rows = metricRows(width, Math.max(...labelWidths))
   const slotPos = (i: number): V2 => [SLOT_POS[i][0] + (isDM ? rows.shift : 0), SLOT_POS[i][1]]
   const hoveredSlot = hover?.startsWith('slot:') ? Number(hover.slice(5)) - 1 : -1
+
+  // A card the ballot moved by itself (the last pick filled in, or sent back with the voter's)
+  // glides there, so the voter sees it go; the card they moved snaps as in Unity.
+  const shown = useRef(ballot)
+  useLayoutEffect(() => {
+    const was = shown.current
+    shown.current = ballot
+    if (was === ballot || !ballot.moved.length) return
+    const posIn = (b: Ballot, card: Card) => {
+      const slot = slotOf(b, card.key)
+      return slot >= 0 ? slotPos(slot) : homes[card.group]
+    }
+    flyHome(
+      ballot.moved.flatMap((key) => {
+        const card = ballot.cards.find((c) => c.key === key)
+        const el = rootRef.current?.querySelector<HTMLElement>(`[data-card="${key}"]`)
+        if (!card || !el) return []
+        const [[x0, y0], [x1, y1]] = [posIn(was, card), posIn(ballot, card)]
+        // Unity's y is up; the offset is the page's (down).
+        return [{ el, from: [x0 - x1, y1 - y0] as [number, number] }]
+      }),
+    )
+    // Only a new ballot moves cards; slot positions are read as they are now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ballot])
   const draggedCard = drag && ballot.cards.find((c) => c.key === drag.key)
 
   return (

@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
   android: {
     // Every plugin but Keyboard (iOS only, below): Android's web view already shrinks for the
     // keyboard, and the plugin's insets listener would compete with SystemBars.
-    includePlugins: ['@capacitor/app'],
+    includePlugins: ['@capacitor/app', '@capacitor/haptics'],
   },
   ios: {
     // iPad web views default to desktop-class browsing, whose text autosizing inflates the small

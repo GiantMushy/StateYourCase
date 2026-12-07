@@ -68,7 +68,8 @@ export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(functi
           faceColor="#F2F2F2FF"
           iconHolder={{ y: 8.7, h: 176.59 }}
           icon={<Img pos={[4, 0]} size={[108, 122]} scale={0.8} sprite="play_icon" />}
-          selected={state === 'Running'}
+          // Stays down when the time runs out, until Stop.
+          selected={state === 'Running' || state === 'TimeUp'}
           disabled={disabled}
           onClick={onPlay}
           data-testid="timer-play"
@@ -93,7 +94,7 @@ export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(functi
           iconHolder={{ y: 9.07, h: 175.59 }}
           icon={<Img pos={[0, 2.81]} size={[60, 70]} scale={[2, 1.5]} sprite="Pause_Icon" />}
           selected={state === 'Paused'}
-          disabled={disabled}
+          disabled={disabled || state === 'TimeUp'}
           onClick={onPause}
           data-testid="timer-pause"
         />
@@ -142,8 +143,10 @@ function Counter({ clock, state }: { clock: Clock; state: TimerState }) {
     const s = clock.get()
     return state === 'Running' && s !== null && s <= WARN_SECONDS
   })
+  // Out of time: 00:00 in red, blinking hard until Stop.
+  const timeUp = state === 'TimeUp'
   return (
-    <Text fontSize={110} color={warn ? '#E0073FFF' : '#282828FF'} className={warn ? 'counter-warn' : undefined}>
+    <Text fontSize={110} color={warn || timeUp ? '#E0073FFF' : '#282828FF'} className={timeUp ? 'counter-timeup' : warn ? 'counter-warn' : undefined}>
       {time}
     </Text>
   )

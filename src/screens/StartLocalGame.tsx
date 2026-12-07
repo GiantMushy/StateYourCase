@@ -233,6 +233,17 @@ function NameInput({ value, placeholder, instructions, error, onChange, onEndEdi
   )
 }
 
+/**
+ * The name's text area in a PlayerEntry: from Unity's left edge (40 in from the field's frame)
+ * to 12 short of the edit icon (centre 264, 48 wide), in a frame 661.85 wide.
+ */
+const ENTRY_TEXT = (() => {
+  const frame = 661.85
+  const left = -frame / 2 + 40
+  const right = 264 - (69 * 0.7) / 2 - 12
+  return { pos: (left + right) / 2, size: right - left - frame, width: right - left }
+})()
+
 /** "PlayerEntry" prefab: editable name field with an edit icon, over a kick (trash) button. */
 function PlayerEntry({ player, placeholder, onChange, onEndEdit, onDelete }: {
   player: Player
@@ -250,9 +261,11 @@ function PlayerEntry({ player, placeholder, onChange, onEndEdit, onDelete }: {
       <Img a={STRETCH} pos={[-66.68, 0]} size={[-79.66, -10]} sprite="Button Background Default" color="#FFFFFFFF" sliced ppu={1.2} spritePpu={180} />
       <Rect a={STRETCH} pos={[-68.95, 0]} size={[-75.12, 0]} onClick={focusOnFrameClick(input)}>
         <Img sprite="Button Border Pressed Default" color="#282828FF" sliced ppu={1.2} spritePpu={180} />
-        <Rect a={STRETCH} pos={[10, 0]} size={[-60, 0]} style={{ overflow: 'hidden' }}>
+        {/* Unity's text area ran under the edit icon; this one ends just before it. */}
+        <Rect a={STRETCH} pos={[ENTRY_TEXT.pos, 0]} size={[ENTRY_TEXT.size, 0]} style={{ overflow: 'hidden' }}>
           <TmpInput
             inputRef={input}
+            fit={ENTRY_TEXT.width}
             value={text}
             onChange={(v) => {
               setText(v)
