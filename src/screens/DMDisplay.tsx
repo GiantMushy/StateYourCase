@@ -6,9 +6,8 @@
 // after the last group the deck is left empty and locked, and Next leads on to the objections
 // (Accusations), once the DM confirms every completed corruption is marked, then voting.
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CONFIG } from '../game/config'
 import * as M from '../game/model'
-import { useGame } from '../game/store'
+import { isOn, useGame } from '../game/store'
 import type { Corruption, CorruptionType, Player } from '../game/types'
 import { useLang, useT } from '../i18n'
 import { setOff } from '../shell/motion'
@@ -94,7 +93,9 @@ export function DMDisplay() {
   const game = useGame((s) => s.game)
   const startVotingSequence = useGame((s) => s.startVotingSequence)
   const finishDebate = useGame((s) => s.finishDebate)
-  const corruptionsOn = useGame((s) => s.settings.corruptions)
+  const corruptionsOn = useGame((s) => isOn(s.settings, 'corruptions'))
+  // Each team's turn on the timer (a menu setting, locked while the game runs).
+  const [turnSeconds] = useState(() => useGame.getState().settings.timerMinutes * 60)
 
   // OnEnable snapshot: group turn order by id. Back from the objections, every group has spoken.
   const [groups] = useState(() => M.groupList(useGame.getState().game))
@@ -106,7 +107,7 @@ export function DMDisplay() {
   // ---------------------------------------------------------------- timer + group turns
 
   const [timerState, setTimerState] = useState<TimerState>(debateDone ? 'AllGroupsDone' : 'Stopped')
-  const [clock] = useState(() => createClock(debateDone ? null : CONFIG.timerDuration))
+  const [clock] = useState(() => createClock(debateDone ? null : turnSeconds))
 
   /**
    * Non-null while tapes are swapped (Unity isTransitioning): the loaded tape ejects and leaves,
@@ -171,12 +172,12 @@ export function DMDisplay() {
 
     // The counter rewinds to full in step with the tapes; after the last group it goes blank as
     // the tape slides out.
-    const from = clock.get() ?? CONFIG.timerDuration
+    const from = clock.get() ?? turnSeconds
     const pace = moves[0]
     let raf = 0
     const count = () => {
       const u = clamp01(Number(pace?.effect?.getComputedTiming().progress ?? 0))
-      if (to !== null) clock.set(lerp(from, CONFIG.timerDuration, easeInOutCubic(u)))
+      if (to !== null) clock.set(lerp(from, turnSeconds, easeInOutCubic(u)))
       else if (swapAt(u).exit >= BLANK_AT_EXIT) return clock.set(null)
       raf = requestAnimationFrame(count)
     }
@@ -186,7 +187,7 @@ export function DMDisplay() {
       () => {
         done = true
         cancelAnimationFrame(raf)
-        clock.set(to === null ? null : CONFIG.timerDuration)
+        clock.set(to === null ? null : turnSeconds)
         setGroupIndex(to ?? groups.length)
         setSwap(null)
       },
@@ -255,9 +256,11 @@ export function DMDisplay() {
         a.player.id - b.player.id,
     )
   // Speech and Betrayal are judged during the player's own group's turn; Interruptions
-  // during the other groups' turns.
+  // during the other groups' turns. Once every group has spoken they are all active again, so the
+  // DM sees every corruption when asked whether they're all marked (they were in Inactive).
+  const debateOver = groupIndex >= groups.length
   const isActive = ({ player, corruption }: ObjectiveEntry) =>
-    corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId
+    debateOver || (corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId)
   const active = entries.filter(isActive)
   const inactive = entries.filter((e) => !isActive(e))
 

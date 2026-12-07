@@ -1,8 +1,9 @@
 // Slide-out side menu (Unity MenuController): tab button in the top-right corner, four
 // accordion dropdowns (New Game confirm, Language, Settings, Rulebook) and two external links.
-// Settings is not in Unity: a list of game-rule toggles, locked while a game is running.
+// Settings is not in Unity: game-rule toggles (Morfís holds four of them off) and two counts,
+// locked while a game is running. The list scrolls when the screen is too short for it.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useGame, type SettingKey } from '../game/store'
+import { COUNT_RANGE, isOn, MORFIS_OFF, useGame, type CountKey, type SettingKey } from '../game/store'
 import { useT, type StringKey } from '../i18n'
 import { isIOS } from '../platform'
 import { lerpStep, tween, easeInCubic, easeOutCubic, useFrame } from '../ui/anim'
@@ -27,17 +28,36 @@ const PRIVACY_URL =
   'https://doc-hosting.flycricket.io/state-your-case-privacy-policy/32dfcf16-2c06-4560-8818-8cb83c3af5cc/privacy'
 
 type DropdownId = 'newGame' | 'language' | 'settings' | 'rulebook'
-/** Open heights; the rulebook's instead reaches the bottom of the screen (see `Menu`). */
-const HEIGHTS = { newGame: 292.75, language: 371.8, settings: 640 }
+/** Open heights; the rulebook's instead reaches the bottom of the screen, and the settings' as far as there is room (see `Menu`). */
+const HEIGHTS = { newGame: 292.75, language: 371.8 }
 /** The column above the rulebook: the "Menu" title and four rows. */
 const TITLE_HEIGHT = 262.48
 const ROW_HEIGHT = 175
 
-const SETTINGS: { key: SettingKey; label: StringKey }[] = [
+/** Morfís first: the four below it are the ones it holds off. */
+const TOGGLES: { key: SettingKey; label: StringKey }[] = [
+  { key: 'morfis', label: 'Setting_morfis' },
   { key: 'metrics', label: 'Setting_metrics' },
   { key: 'corruptions', label: 'Setting_corruptions' },
+  { key: 'teamVoting', label: 'Setting_team_voting' },
+  { key: 'topicRotation', label: 'Setting_topic_rotation' },
   { key: 'dmShuffle', label: 'Setting_dm_shuffle' },
 ]
+const COUNTS: CountKey[] = ['rounds', 'timerMinutes']
+const SETTING_ROW = [583.53, 100] as const
+const SETTING_GAP = 18
+const SETTINGS_PAD_TOP = 30
+const SETTINGS_NOTE_HEIGHT = 90
+/** Space under the list for the raise tab. */
+const RAISE_SPACE = 50
+const SETTINGS_HEIGHT =
+  SETTINGS_PAD_TOP + (TOGGLES.length + COUNTS.length) * (SETTING_ROW[1] + SETTING_GAP) + SETTINGS_NOTE_HEIGHT + RAISE_SPACE
+/** A row that can't be changed now (the game is running, or Morfís holds it off). */
+const DIM = 0.45
+/** The − and + keys of a count. */
+const STEP_KEY = 76
+const STEP_GAP = 10
+const STEP_MARGIN = 12
 /** Thumb flip: hop, spin half a turn (always clockwise) and land with a little overshoot. */
 const THUMB_FLIP_MS = 550
 /** Fraction of the flip at which the thumb lands; the row backdrop changes on landing. */
@@ -163,6 +183,8 @@ export function Menu() {
   // The rulebook runs from under its row to the bottom of the safe area (`height` is the safe area's
   // height, and the column starts at its top), so its end and raise tab scroll into view there.
   const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - 4 * ROW_HEIGHT)
+  // The settings list takes the same room at most, and scrolls when that's too short for it.
+  const settingsHeight = Math.min(SETTINGS_HEIGHT, rulebookHeight)
 
   // The slide loop runs only while something moves and stops itself once everything has arrived:
   // a frame loop that never stops makes every frame wait on the main thread, so a busy moment
@@ -282,9 +304,13 @@ export function Menu() {
           </DropdownBody>
 
           <MenuRow label={t('Menu_settings')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
-          <DropdownBody height={HEIGHTS.settings} open={dropdown === 'settings'}>
-            <SettingsList />
-            <RaiseTab height={50} onClick={() => toggle('settings')} />
+          <DropdownBody height={settingsHeight} open={dropdown === 'settings'}>
+            <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
+              <div style={{ position: 'relative', height: SETTINGS_HEIGHT }}>
+                <SettingsList />
+                <RaiseTab height={RAISE_SPACE} onClick={() => toggle('settings')} />
+              </div>
+            </div>
           </DropdownBody>
 
           <MenuRow label={t('Menu_rulebook')} icon="gavel_icon" iconSize={90} onClick={() => toggle('rulebook')} />
@@ -329,12 +355,16 @@ function LinkRow({ label, icon, height, textHeight, textPos, iconPos, margin, on
   )
 }
 
-/** Settings dropdown: one row per toggle (thumb up/down, label) and a status line below. */
+/**
+ * Settings dropdown: one row per toggle (thumb up/down, label), the two counts (value, label, − +)
+ * and a status line below. While Morfís is on, the four rules it holds off show off and greyed.
+ */
 function SettingsList() {
   const t = useT()
   const settings = useGame((s) => s.settings)
   const locked = useGame((s) => s.settingsLocked)
   const setSetting = useGame((s) => s.setSetting)
+  const setCount = useGame((s) => s.setCount)
   const [error, setError] = useState(false)
 
   useEffect(() => {
@@ -348,31 +378,92 @@ function SettingsList() {
     if (!ok && key === 'dmShuffle') setError(true)
   }
 
-  const note = locked ? t('Settings_locked') : error ? t('Settings_dm_shuffle_teams') : ''
+  const note = locked
+    ? t('Settings_locked')
+    : error
+      ? t('Settings_dm_shuffle_teams')
+      : settings.morfis
+        ? t('Settings_morfis_note')
+        : ''
+  const counts: Record<CountKey, { shown: string; label: string }> = {
+    rounds: { shown: String(settings.rounds), label: t(settings.rounds === 1 ? 'Setting_round' : 'Setting_rounds') },
+    timerMinutes: { shown: String(settings.timerMinutes), label: t(settings.timerMinutes === 1 ? 'Setting_minute' : 'Setting_minutes') },
+  }
   return (
-    <Rect a={STRETCH} pos={[0, 25]} size={[0, -50]}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 40, gap: 24 }}>
-        {SETTINGS.map(({ key, label }) => (
-          <TintButton
-            key={key}
-            flow
-            size={[583.53, 112.62]}
-            disabled={locked}
-            onClick={() => flip(key)}
-            style={{ opacity: locked ? 0.45 : 1, transition: 'opacity 0.15s linear' }}
-          >
-            <RowBackdrop on={settings[key]} />
-            <ThumbToggle on={settings[key]} />
-            <Text fontSize={85} auto={[50, 85]} color="#F5F5F5FF" align="Left" margin={[110, 0, 30, 6]}>
-              {t(label)}
-            </Text>
-          </TintButton>
+    <Rect a={STRETCH} pos={[0, RAISE_SPACE / 2]} size={[0, -RAISE_SPACE]}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: SETTINGS_PAD_TOP, gap: SETTING_GAP }}>
+        {TOGGLES.map(({ key, label }) => {
+          const held = settings.morfis && MORFIS_OFF.includes(key)
+          const on = isOn(settings, key)
+          return (
+            <TintButton
+              key={key}
+              flow
+              size={SETTING_ROW}
+              disabled={locked || held}
+              onClick={() => flip(key)}
+              style={{ opacity: locked || held ? DIM : 1, transition: 'opacity 0.15s linear' }}
+            >
+              <RowBackdrop on={on} />
+              <ThumbToggle on={on} />
+              <Text fontSize={85} auto={[50, 85]} color="#F5F5F5FF" align="Left" margin={[110, 0, 30, 6]}>
+                {t(label)}
+              </Text>
+            </TintButton>
+          )
+        })}
+        {COUNTS.map((key) => (
+          <CountRow key={key} {...counts[key]} value={settings[key]} range={COUNT_RANGE[key]} locked={locked} onChange={(n) => setCount(key, n)} />
         ))}
-        <Text flow size={[583.53, 110]} fontSize={48} auto={[30, 48]} color={locked ? '#BDBDBDFF' : '#FF8A8AFF'}>
+        <Text flow size={[SETTING_ROW[0], SETTINGS_NOTE_HEIGHT]} fontSize={48} auto={[30, 48]} color={error && !locked ? '#FF8A8AFF' : '#BDBDBDFF'}>
           {note}
         </Text>
       </div>
     </Rect>
+  )
+}
+
+/** A count: its value where a toggle's thumb is, the label, and − / + keys at the end. */
+function CountRow({ shown, label, value, range: [min, max], locked, onChange }: {
+  shown: string
+  label: string
+  value: number
+  range: readonly [number, number]
+  locked: boolean
+  onChange: (value: number) => void
+}) {
+  const keysWidth = STEP_MARGIN + 2 * STEP_KEY + STEP_GAP
+  return (
+    <Rect flow size={SETTING_ROW} style={{ opacity: locked ? DIM : 1, transition: 'opacity 0.15s linear' }}>
+      <Img sprite="Button Background Sharp" color="#FFFFFF0A" sliced ppu={1} spritePpu={180} />
+      <Text a={[0, 0.5, 0, 0.5]} pos={[52, 0]} size={[104, SETTING_ROW[1]]} fontSize={70} auto={[40, 70]} nowrap color="#F5F5F5FF">
+        {shown}
+      </Text>
+      <Text fontSize={85} auto={[50, 85]} color="#F5F5F5FF" align="Left" margin={[110, 0, keysWidth + 12, 6]}>
+        {label}
+      </Text>
+      <StepKey x={-(keysWidth - STEP_KEY / 2)} disabled={locked} spent={value <= min} onClick={() => onChange(value - 1)} />
+      <StepKey x={-(STEP_MARGIN + STEP_KEY / 2)} plus disabled={locked} spent={value >= max} onClick={() => onChange(value + 1)} />
+    </Rect>
+  )
+}
+
+/** − or +, drawn as bars (font-independent). `spent`: the count is at that end of its range. */
+function StepKey({ x, plus, disabled, spent, onClick }: { x: number; plus?: boolean; disabled: boolean; spent: boolean; onClick: () => void }) {
+  return (
+    <TintButton
+      a={[1, 0.5, 1, 0.5]}
+      pos={[x, 0]}
+      size={[STEP_KEY, STEP_KEY]}
+      disabled={disabled || spent}
+      image={{ sprite: 'Button Background Sharp', color: '#FFFFFF1E', sliced: true, ppu: 1, spritePpu: 180 }}
+      tints={{ highlighted: 0xf5 / 255, pressed: 0xc8 / 255, disabled: 1, disabledAlpha: 1 }}
+      onClick={onClick}
+      style={{ opacity: spent ? 0.35 : 1, transition: 'opacity 0.15s linear' }}
+    >
+      <Img size={[34, 7]} color="#F5F5F5FF" />
+      {plus && <Img size={[7, 34]} color="#F5F5F5FF" />}
+    </TintButton>
   )
 }
 

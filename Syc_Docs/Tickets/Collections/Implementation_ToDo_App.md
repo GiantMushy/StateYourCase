@@ -9,10 +9,10 @@ https://docs.google.com/spreadsheets/d/1YMnKtxNFHG88mgbRSWBU9s8em6CutA3EP35WQztg
 
 | Status | Count |
 |---|---|
-| Not started | 10 |
-| Completed (not yet tested) | 16 |
+| Not started | 8 |
+| Completed (not yet tested) | 17 |
 | Completed & Tested | 26 |
-| Veto'd | 10 |
+| Veto'd | 11 |
 | Out of Scope | 3 |
 
 ## Overlapping items
@@ -24,7 +24,7 @@ Several rows ask for the same thing. They should be decided and marked together.
 | 2, 50, 81 (built) | Rulebook. One fix: rebuilt as translated text plus icons. |
 | 25, 59 (built) | The "1" / "2" numbers on the metric slots |
 | 28, 38 (both done) | Scoreboard pacing |
-| 34, 84, 86 (and 24, done) | Points and round count with 3 players: one decision |
+| 34, 84 (built), 86 (veto'd), 24 (done) | Points and round count with 3 players |
 | 37, 57 (both done) | Debate Time hand-over between groups |
 | 82 (built), 58 (out of scope) | See-through boxes on Assign Positions |
 | 87, 88, 89, 62 (62 Completed) | Store: paid packs, App Store, Google Play, Android |
@@ -35,7 +35,7 @@ Several rows ask for the same thing. They should be decided and marked together.
 
 | Waiting on | Rows |
 |---|---|
-| One decision about 3-player games and game length | 34, 84, 86 |
+| A decision on 3-player scores | 34 |
 | Store accounts, pricing and a release date | 87, 88, 89 |
 | Art or text from the team | 51 (Oliver's logos), 85 (new descriptions), 63 (whether Oliver draws the dice frames) |
 | In progress | 90 |
@@ -74,10 +74,10 @@ Toto · See also row 62 (now Completed)
 #### Row 34 · P1 Bug · 3-player games score too low
 Toto · Related to rows 24, 84 and 86
 - **Wanted:** With 3 players (DM + 2 solo players), nobody gets near 500 in 3 rounds. Row 24 already doubled the metric points when there are only two teams.
+- **Since 2026-12-07:** the game always lasts the set number of rounds and nobody wins at 500 (row 84), so 500 is no longer a target. The DM can score too if DM Shuffle is on (row 86's answer).
 - **UX questions:**
-  - Since the game ends after 3 rounds anyway (row 84), does reaching 500 matter? Or does it just feel low?
-  - If it should be higher, which lever: more points, a lower win score for 3 players (e.g. 300), or more rounds?
-  - If the DM never rotates (row 86), the DM can't score at all in a 3-player game. Is that OK?
+  - Does a low score still matter now? Or does it just feel low?
+  - If it should be higher, which lever: more points for 3 players, or more rounds (now a setting)?
 
 #### Row 90 · P1 Feature · Fix the frame rate
 Toto
@@ -100,13 +100,6 @@ Oliver (drawing)
 - **Wanted:** Oliver redraws those two logos to match the crisper style of the others. The dev side is just swapping the images.
 - **UX questions:** none. Deliver them at the same size as the current ones (2029×2048 PNG).
 
-#### Row 84 · P2 Feature · Play to 500 instead of a fixed 3 rounds
-Bjarki · Related to rows 34 and 86
-- **Wanted:** Today, the game ends after 3 rounds or when someone reaches 500, whichever comes first (`totalRounds: 3`, `winScoreThreshold: 500` in `src/game/config.ts`). The ticket suggests playing until someone reaches 500, usually 3 to 4 rounds, capped at 5.
-- **UX questions:**
-  - Keep "3 rounds or 500", or switch to "first to 500, max 5 rounds"?
-  - Should the round count be a setting in the menu, next to Metrics / Corruptions / DM Shuffle?
-
 ### P3
 
 #### Row 63 · P3 Feature · Rolling dice animation on Topic Selection
@@ -122,18 +115,45 @@ Toto · Waiting on new text
 - **UX questions:**
   - Who writes the new descriptions, in both languages? Blocked until they arrive.
 
-#### Row 86 · P3 Feature · Rotate the DM between rounds with 3 players?
-All · Dev note: "???" · Related to rows 34 and 84
-- **Wanted:** A decision. There's already a "DM Shuffle" setting in the menu that rotates the DM each round. It's off by default and only allowed when everyone plays solo, which is always the case with 3 players.
-- **UX questions:**
-  - Should DM Shuffle turn on automatically for 3-player games, so everyone gets to score?
-  - Or leave it as a manual setting, and maybe mention it on the add-players screen?
-
 ---
 
 ## Completed, not yet tested: new features
 
-On `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`); marked "Completed" in the sheet on 2026-12-07. Each needs a test before being marked "Completed & Tested".
+Rows 2–91 below have been on `main` since 2026-12-03 (merged from `Toto_Workspace` and `UX_Bugfixes_03.12.26`) and were marked "Completed" in the sheet on 2026-12-07. Row 84 and the new settings were built on 2026-12-07 on `iOS_Polish_03.12.26`. Each needs a test before being marked "Completed & Tested".
+
+#### Row 84 · P2 Feature · A fixed number of rounds; the scoreboard rescales past 500
+Bjarki · Decided 2026-12-07: fixed rounds
+- **What was done:**
+  - The game always lasts the set number of rounds: a new **Rounds** setting in the menu, 1 to 5, default 3. Nobody wins early at 500 any more; the highest total after the last round wins.
+  - Scoreboard: once a bar passes 500, the scale stretches to it while the bars grow, so that player stays at the top and everyone else's bar, and the marker lines, shrink to match. The lines thin out as the scale grows (labels every 100, then 200, then 500), fading in and out. Totals can now run to four digits.
+  - The rulebook's "How to win" follows the Rounds setting.
+- **What to test:** A game where someone passes 500: watch the bars and lines rescale during the reveal. A 1-round and a 5-round game.
+
+#### New settings (not in the sheet) · requested 2026-12-07
+- **Team Voting** (on by default). Off: the teams don't vote; only the DM does.
+  - With Metrics on, that's the DM's metric vote. Metric points are doubled whenever the teams don't vote, as they already were for two teams (row 24).
+  - With Metrics off, the DM gets the teams' voting screen and ranks every team, scored like a team's ballot. The same now happens in two-team games with Metrics off (before, they skipped straight to the scores). The score reveal calls it "Moderator's Votes".
+- **Topic Rotation** (on by default). Off: later rounds keep the first round's topic and each team's side (Assign Positions doesn't reshuffle them), and skip Topic Selection. They open on Metric Selection, or on Assign Positions with Metrics off, with no back arrow.
+- **Morfís** (off by default), at the top of the list: holds Metrics, Corruptions, Team Voting and Topic Rotation off and greys them out, with a note ("Morfís: just debating, no extras"). Their own values come back when Morfís is turned off. DM Shuffle and the counts are unaffected.
+- **Minutes** (1 to 5, default 1): each team's time on the DM screen's timer.
+- **Rounds**: see row 84.
+- All settings are locked from Assign Groups until the final scores, like the others. The list scrolls on a screen too short for it.
+- **Scoreboard by team** (requested 2026-12-07): with Corruptions off (or Morfís), the scoreboard shows one column per team instead of one per player, since the members can't score differently. A one-player team shows its player's name. With DM Shuffle on it stays one column per player (each player's score depends on when they were DM). The key under the header ("Votes" / "Corruptions") is hidden then.
+- **Icelandic:** Liðskosningar and Efnis skipting were chosen on 2026-12-07. Mine, still to read through: Umferð/Umferðir, Mínúta/Mínútur, "Morfís: bara rökræður, ekkert aukalega", Atkvæði þingstjóra, Best í heild.
+- **What to test:** A Morfís game of 2 rounds: no metrics or corruptions, the DM ranks the teams, round 2 opens on Assign Positions with the same topic and sides, and the scoreboard shows teams. A game with Team Voting off and 3+ teams. The timer at 3 minutes.
+
+#### Playthrough fixes (not in the sheet) · 2026-12-07
+Found by playing nine scripted games (3 to 8 players, many settings), decided 2026-12-07.
+- **DM Shuffle:** the scoreboard now has a column for this round's DM too, so they can be crowned the winner (before, the final DM was left off and someone else could win). The next DM is always someone who has been DM the fewest times, so nobody is DM twice before everyone has been.
+- **Accusations:** a correct accusation counts as soon as the DM taps Correct. Before, tapping Next within a second (during the finger poke) threw it away.
+- **Seven teams** (8 players, all solo): the DM's vote shows all seven (before, the seventh was missing).
+- **Ties in the team vote:** tied teams share the place and each get its full points (e.g. both 100); the next team takes the place after them. A team nobody voted for gets nothing. Before, team number broke ties.
+- **No negative scores:** a total can't go below zero. On the scoreboard, a penalty that takes someone under zero shows the "-20" for a moment, then the counter climbs back to 0.
+- **Corruptions off doubles every vote's points:** placement (200 / 150 / 100), the DM's ranking and metric picks.
+- **Team Voting off with 4+ teams:** the DM's metric vote gets a third pick, "Best Overall", worth the same as a metric. One team may take several picks.
+- **End of the debate:** once every group has spoken, the DM screen lists every corruption under Active, so none are hidden when the DM is asked whether they're all marked (Speech and Betrayal used to drop to Inactive).
+- **Fewer hand-offs:** the DM isn't asked to take a phone they already hold: before the DM screen with Corruptions off, and before the DM's vote after the objections.
+- **What to test:** A DM Shuffle game where the last DM is leading. A correct accusation with Next tapped straight away. An 8-player all-solo game with Team Voting off (seven teams, three picks). A 3-team round where the votes go in a circle (all three get 75). A wrong accusation from someone on 0 points.
 
 #### Rows 2, 50, 81 · P0 Bug / P1 / P2 · Rulebook rebuilt as translated text
 Toto (2, 50) · All (81)
@@ -141,7 +161,7 @@ Toto (2, 50) · All (81)
 - **What was done:** The rulebook is now real text in both languages, with the original four icons cut out of the full-size art. "Open Data Privacy Page" is gone, and the spy icon no longer overlaps text.
 - **Defaults I chose (change them if you disagree):**
   - The Icelandic text is my draft and needs a read-through by a native speaker. The titles are "Svona spilarðu" and "Svona vinnurðu": "Hvernig á að spila" didn't fit on one line.
-  - "How to win" states the real rule: "The game ends after 3 rounds, or sooner if someone reaches 500 points." The numbers come from the game config, so they stay right if row 84 changes them.
+  - "How to win" states the real rule: "The game ends after 3 rounds. The player with the most points wins!" The count follows the Rounds setting (row 84).
   - The English text keeps the original wording, with small grammar fixes.
 - **What to test:** Open the rulebook from the menu in both languages; check the text fits and the icons sit clear of it.
 - **Still open:** Should the rulebook also cover the newer parts (metrics, DM voting, accusations, the 3-player rules)?
@@ -241,4 +261,5 @@ Status is "Completed"; these need a test before being marked "Completed & Tested
 | 60 | P3 Feature | Veto'd | Assign Positions scrolls far too far | Non-issue; the new app also only scrolls until the last team reaches mid-screen |
 | 64 | P3 Feature | Veto'd | Drop the local/online explanation text | Keep it |
 | 65 | P3 Feature | Veto'd | Skip the "Hand the phone to the DM" screen | Keep it (dummy-proofing) |
+| 86 | P3 Feature | Veto'd | Rotate the DM between rounds with 3 players | Turn on DM Shuffle in Settings (decided 2026-12-07) |
 | 92 | P0 Bug | Veto'd | Change teams or the DM mid-game without restarting | Teams stay fixed for the whole game; the DM can already change each round with DM Shuffle (decided 2026-12-03) |

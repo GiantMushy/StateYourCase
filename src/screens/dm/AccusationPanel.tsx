@@ -5,7 +5,8 @@
 // the popup's ✕ (or a tap beside it) goes back to choosing the accused. Each player may accuse
 // once per round (Player.hasAccused disables their button).
 // Choosing the accuser swings their gavel; a correct call has the finger poke the accused's
-// name before the points are taken; a wrong call shakes the accuser's name as it fades out.
+// name; a wrong call shakes the accuser's name as it fades out. The points move as soon as the DM
+// answers: the animations are only the show, so leaving the screen mid-poke loses nothing.
 import { useEffect, useRef, useState } from 'react'
 import { CONFIG } from '../../game/config'
 import * as M from '../../game/model'
@@ -60,11 +61,11 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
       setStep({ kind: 'Default' })
       return
     }
+    update((g) => M.resolveCorrectAccusation(g, accuser, target))
     setPoking(true)
     setPoke((s) => ({ id: target, n: s.n + 1 }))
     pokeTimer.current = window.setTimeout(() => {
       setPoking(false)
-      update((g) => M.resolveCorrectAccusation(g, accuser, target))
       setStep({ kind: 'Default' })
     }, POKE_MS)
   }

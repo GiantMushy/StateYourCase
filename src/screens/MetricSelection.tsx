@@ -2,7 +2,7 @@
 // Cards live at fixed "home" positions in the grid (an empty dashed field stays behind when
 // one leaves) and jump to vote slot 1/2 by click or drag. Selections reset on every visit.
 import { Fragment, useRef, useState } from 'react'
-import { useGame } from '../game/store'
+import { keepsTopic, useGame } from '../game/store'
 import type { Metric } from '../game/types'
 import { METRIC_NAMES, useLang, useT } from '../i18n'
 import { BackButton } from '../ui/BackButton'
@@ -90,6 +90,7 @@ export function MetricSelection() {
   const t = useT()
   const lang = useLang()
   const setScreen = useGame((s) => s.setScreen)
+  const sameTopic = useGame(keepsTopic)
   const setMetrics = useGame((s) => s.setMetrics)
 
   // OnEnable → ClearAllSelections: a fresh mount starts with both slots empty.
@@ -190,7 +191,8 @@ export function MetricSelection() {
         )
       })}
 
-      <BackButton onClick={() => setScreen('TopicSelection', 'back')} />
+      {/* With Topic Rotation off, later rounds keep the topic: there is none to go back to. */}
+      {!sameTopic && <BackButton onClick={() => setScreen('TopicSelection', 'back')} />}
       <Button3D
         pos={[0, -840]}
         size={[750, 200]}

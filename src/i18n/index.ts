@@ -28,6 +28,8 @@ const CODE_STRINGS = {
   Metric_on_topic: { en: 'On Topic', is: 'Við efnið' },
   Metric_facts: { en: 'Facts', is: 'Staðreyndir' },
   Metric_passion: { en: 'Passion', is: 'Ástríða' },
+  /** The DM's third pick when Team Voting is off with 4+ teams (not in Unity). */
+  Vote_best_overall: { en: 'Best Overall', is: 'Best í heild' },
   /** Metric Selection's note, read before the header (Unity's came after it: "You can choose…"). */
   Metrics_share_note: {
     en: 'You decide whether to tell the players which metrics you pick.',
@@ -37,6 +39,16 @@ const CODE_STRINGS = {
   Setting_metrics: { en: 'Metrics', is: 'Mælikvarðar' },
   Setting_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Setting_dm_shuffle: { en: 'DM Shuffle', is: 'DM Stokkun' },
+  Setting_morfis: { en: 'Morfís', is: 'Morfís' },
+  Setting_team_voting: { en: 'Team Voting', is: 'Liðskosningar' },
+  Setting_topic_rotation: { en: 'Topic Rotation', is: 'Efnis skipting' },
+  /** Beside the count: "3 Rounds", "1 Round". */
+  Setting_rounds: { en: 'Rounds', is: 'Umferðir' },
+  Setting_round: { en: 'Round', is: 'Umferð' },
+  /** Beside the minutes on the DM screen's timer for each team's turn: "2 Minutes", "1 Minute". */
+  Setting_minutes: { en: 'Minutes', is: 'Mínútur' },
+  Setting_minute: { en: 'Minute', is: 'Mínúta' },
+  Settings_morfis_note: { en: 'Morfís: just debating, no extras', is: 'Morfís: bara rökræður, ekkert aukalega' },
   Settings_locked: { en: 'Locked until the game ends', is: 'Læst þar til leiknum lýkur' },
   Settings_dm_shuffle_teams: { en: 'DM Shuffle needs every team to be one player', is: 'DM Stokkun krefst eins leikmanns í hverju liði' },
   DM_all_groups_done: { en: 'Every group has made its case', is: 'Allir hópar hafa flutt mál sitt' },
@@ -70,12 +82,19 @@ const CODE_STRINGS = {
   },
   Rules_win_title: { en: 'How to win', is: 'Svona vinnurðu' },
   Rules_win_end: {
-    en: 'The game ends after {0} rounds, or sooner if someone reaches {1} points. The player with the most points wins!',
-    is: 'Leiknum lýkur eftir {0} umferðir, eða fyrr ef einhver nær {1} stigum. Sá sem er með flest stig vinnur!',
+    en: 'The game ends after {0} rounds. The player with the most points wins!',
+    is: 'Leiknum lýkur eftir {0} umferðir. Sá sem er með flest stig vinnur!',
+  },
+  Rules_win_end_one: {
+    en: 'The game ends after one round. The player with the most points wins!',
+    is: 'Leiknum lýkur eftir eina umferð. Sá sem er með flest stig vinnur!',
   },
   // Scoreboard phases and result (Unity: English only).
   Score_group_votes: { en: 'Group Votes', is: 'Atkvæði hópa' },
+  /** The votes phase when the DM ranked the teams (Team Voting off, or two teams, with Metrics off). */
+  Score_dm_votes: { en: "Moderator's Votes", is: 'Atkvæði þingstjóra' },
   Score_metric: { en: 'Points for {0}', is: 'Mælikvarði: {0}' },
+  Score_best_overall: { en: 'Points for Best Overall', is: 'Best í heild' },
   Score_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Score_penalties: { en: 'Penalties', is: 'Refsistig' },
   /** The key under the scoreboard's header (not in Unity): what the green and red bars are. */

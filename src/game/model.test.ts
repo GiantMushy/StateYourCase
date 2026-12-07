@@ -163,3 +163,80 @@ describe('DM shuffle', () => {
     expect(g.groups[0].name).toBe('Thor')
   })
 })
+
+describe('vote placement', () => {
+  /** n solo groups (players 1..n), DM 0. */
+  const groups = (n: number) => {
+    const g = M.createGameData(loadTopics(), loadCorruptions())
+    for (let i = 0; i <= n; i++) M.addPlayer(g, i, `P${i}`)
+    for (let i = 1; i <= n; i++) g.players[i].groupId = M.createGroup(g, `G${i}`).id
+    return g
+  }
+  const votes = (g: M.GameData) => M.groupList(g).map((x) => x.voteScore)
+
+  it('three teams voting in a circle all tie for first (Unity: group order decided)', () => {
+    const g = groups(3)
+    M.applyGroupBallot(g, [1, 2])
+    M.applyGroupBallot(g, [2, 0])
+    M.applyGroupBallot(g, [0, 1])
+    M.finalizeGroupVoting(g)
+    expect(votes(g)).toEqual([75, 75, 75])
+  })
+
+  it('tied teams share a place; the next team takes the place after them', () => {
+    const g = groups(4)
+    M.applyGroupBallot(g, [0, 1, 2])
+    M.applyGroupBallot(g, [1, 0, 3])
+    M.applyGroupBallot(g, [0, 1, 3])
+    M.finalizeGroupVoting(g)
+    // 8, 7, 1, 2 → first, second, (none), third.
+    expect(votes(g)).toEqual([100, 75, 0, 50])
+    const h = groups(4)
+    M.applyGroupBallot(h, [0, 1, 2])
+    M.applyGroupBallot(h, [1, 0, 3])
+    // 5, 5, 1, 1 → both tied for first get 100; both tied for third get 50.
+    M.finalizeGroupVoting(h)
+    expect(votes(h)).toEqual([100, 100, 50, 50])
+  })
+
+  it('a team nobody voted for gets no placement, and Corruptions off doubles the points', () => {
+    const g = groups(4)
+    M.applyGroupBallot(g, [2, 0])
+    M.finalizeGroupVoting(g, 2)
+    expect(votes(g)).toEqual([150, 0, 200, 0])
+  })
+
+  it('the third metric pick (Best Overall) and the doubling stack', () => {
+    const g = groups(4)
+    M.applyMetricBallot(g, [0, 0, 3], true, 2)
+    const [first, , , fourth] = M.groupList(g)
+    expect(first).toMatchObject({ metric1Score: 140, metric2Score: 140, score: 280 })
+    expect(fourth).toMatchObject({ metric3Score: 140, score: 140 })
+  })
+})
+
+describe('no negative scores', () => {
+  it('a penalty takes a player to zero, not below, and the next round starts from zero', () => {
+    const g = mkGame()
+    M.resolveIncorrectAccusation(g, 1)
+    expect(M.playerGameTotal(g, g.players[1])).toBe(0)
+    M.commitRoundScores(g)
+    expect(g.players[1].oldScore).toBe(0)
+  })
+})
+
+describe('DM Shuffle', () => {
+  it('never picks a DM twice until everyone has been DM', () => {
+    const g = M.createGameData(loadTopics(), loadCorruptions())
+    ;['A', 'B', 'C', 'D'].forEach((n, i) => M.addPlayer(g, i, n))
+    g.dmIdOverride = 0
+    g.dmHistory = [0]
+    for (const id of [1, 2, 3]) g.players[id].groupId = M.createGroup(g, g.players[id].name).id
+    let rng = 0
+    const next = () => (rng = (rng + 0.37) % 1)
+    for (let round = 0; round < 3; round++) M.swapDm(g, M.pickNextDm(g, next))
+    expect(new Set(g.dmHistory).size).toBe(4)
+    M.swapDm(g, M.pickNextDm(g, next))
+    expect(g.dmHistory).toHaveLength(5)
+  })
+})

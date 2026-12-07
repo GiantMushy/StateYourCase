@@ -1,9 +1,12 @@
-// End-of-round score reveal (Unity ScoreboardController). One column per non-DM player with
+// End-of-round score reveal (Unity ScoreboardController). One column per non-DM player (or per
+// team, when Corruptions are off: see buildRows) with
 // stacked bars bottom→top: old score (round 2+), group score, corruption + stolen. The phased
-// animation lives in scoreboard/animation.ts; bars and counters are written imperatively.
+// animation lives in scoreboard/animation.ts; bars, marker lines and counters are written
+// imperatively. Past 500 points the scale stretches (scaleFor), so the leader's bar stays at the
+// top and the rest shrink with the marker lines.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
-import { useGame } from '../game/store'
+import { isOn, useGame } from '../game/store'
 import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
 import { reducedMotion } from '../shell/motion'
 import { Button3D } from '../ui/Button3D'
@@ -14,29 +17,35 @@ import { ScriptLabel } from '../ui/ScriptLabel'
 import { Text } from '../ui/Text'
 import {
   BAR_CONTAINER_HEIGHT,
-  PIXELS_PER_POINT,
   buildRows,
   leadingRows,
+  markerSteps,
+  peakScale,
   runScoreboardAnimation,
+  scaleFor,
   type AnimValues,
   type Phase,
 } from './scoreboard/animation'
 
-const MARKER_STEP = 50
+/** Every marker line's value is a multiple of this; markerSteps picks which show. */
+const MARKER_UNIT = 50
 const MARKER_LINE_HEIGHT = 8
-/** VerticalLayoutGroup spacing is set so marker k sits at k × 50 points (99 units apart). */
-const MARKER_PITCH = MARKER_STEP * PIXELS_PER_POINT
-const LABELLED_MARKERS = [100, 200, 300, 400, 500]
+/** Marker lines and labels fade in and out as the scale passes a step. */
+const MARKER_FADE = 'opacity 0.25s linear'
 
 const COLUMN_X0 = 100
 const COLUMN_PITCH = 115
+/** Eight columns (DM Shuffle with eight players: the DM has one too) fit only a little closer. */
+const COLUMN_PITCH_8 = 98
 const BAR_WIDTH = 100
 const SCORE_HEIGHT = 50
+/** Room for a four-digit total over a column (columns are 115 apart). */
+const SCORE_TEXT_WIDTH = 112
 /** Sliced bar sprites have a 20-unit border on each end. */
 const BAR_BORDER_SUM = 40
 /** Old Score bar colours as authored per slot. */
-const OLD_COLORS = ['#DF00F5FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#000000FF', '#000000FF']
-const CROWN_POS: V2[] = [[-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [45, 101.2]]
+const OLD_COLORS = ['#DF00F5FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#FF0000FF', '#000000FF', '#000000FF', '#000000FF']
+const CROWN_POS: V2[] = [[-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [45, 101.2], [-10, 21.4]]
 /** One leader wears gold; players tied for first each wear silver. */
 const CROWN_GOLD = '#DBE90AFF'
 const CROWN_SILVER = '#E8EDF2FF'
@@ -67,7 +76,7 @@ const SHAKE: Keyframe[] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => {
   const s = k % 2 ? 1 : -1
   return { transform: `translate(${s * 14 * d}px, ${-s * 7 * d}px) rotate(${s * 0.5 * d}deg)` }
 })
-const PHASE_LABELS: Record<Exclude<Phase, 'metric1' | 'metric2'>, StringKey> = {
+const PHASE_LABELS: Record<Exclude<Phase, 'metric1' | 'metric2' | 'metric3'>, StringKey> = {
   votes: 'Score_group_votes',
   corruptions: 'Score_corruptions',
   stolen: 'StolenPoints',
@@ -94,7 +103,7 @@ function setBarHeight(el: HTMLElement | null, h: number) {
 /**
  * What the bar colours mean (not in Unity): green is points from votes (the groups' votes and the
  * DM's metric votes), red is points from corruptions (completed ones and points stolen by accusing).
- * The swatches are the bars' own sprites.
+ * The swatches are the bars' own sprites. With Corruptions off there are no red bars, and no key.
  */
 function BarKey() {
   const t = useT()
@@ -155,6 +164,23 @@ function Bar({ barRef, sprite, color }: { barRef: (el: HTMLDivElement | null) =>
   )
 }
 
+/** One marker line (with its label) and what was last written to it. */
+interface MarkerRefs {
+  value: number
+  line: HTMLDivElement | null
+  label: HTMLDivElement | null
+  y: number
+  lineOn: boolean
+  labelOn: boolean
+}
+
+/** Where a marker sits and whether its line and label show, on a given scale. */
+function markerPose(value: number, scale: number) {
+  const { line, label } = markerSteps(scale)
+  const lineOn = value <= scale + 0.5 && value % line === 0
+  return { y: (value * BAR_CONTAINER_HEIGHT) / scale, lineOn, labelOn: lineOn && value > 0 && value % label === 0 }
+}
+
 interface ColumnRefs {
   old: HTMLDivElement | null
   group: HTMLDivElement | null
@@ -173,13 +199,27 @@ export function Scoreboard() {
   const header = useLocalized({ sprite: 'Scoreboard', size: [1108, 215] as V2 }, { sprite: 'Stigatafla', size: [990, 270] as V2 })
 
   // OnEnable: rows, round and game-over are resolved once per visit.
-  const [{ rows, round, gameOver, metrics }] = useState(() => ({
-    rows: buildRows(game),
-    round: game.currentRound,
-    gameOver: M.isGameOver(game),
-    metrics: game.selectedMetrics,
-  }))
+  const [{ rows, round, gameOver, metrics, dmVoted, startScale, corruptions }] = useState(() => {
+    const s = useGame.getState()
+    // Teams, not their members, when nothing tells the members apart: Corruptions off (and no DM
+    // Shuffle, which moves players in and out of the DM's seat, where they score nothing).
+    const corruptions = isOn(s.settings, 'corruptions')
+    // With DM Shuffle the DM has a column too: they score in other rounds and may be winning.
+    const dmShuffle = s.settings.dmShuffle
+    const rows = buildRows(game, { byTeam: !corruptions && !dmShuffle, withDm: dmShuffle })
+    return {
+      rows,
+      round: game.currentRound,
+      gameOver: M.isGameOver(game, s.settings.rounds),
+      metrics: game.selectedMetrics,
+      // The DM ranked the teams instead of the teams voting (Team Voting off, or two teams, with Metrics off).
+      dmVoted: s.isDMRankVoting,
+      startScale: scaleFor({ old: rows.map((r) => r.oldScore), group: rows.map(() => 0), corr: rows.map(() => 0) }),
+      corruptions,
+    }
+  })
   const showOld = round > 1
+  const pitch = rows.length > 7 ? COLUMN_PITCH_8 : COLUMN_PITCH
   const [incrementers, setIncrementers] = useState<(string | null)[]>(() => rows.map(() => null))
   // Everyone tied for first: the crowned leaders, and the winners once the game is over.
   const [leaders, setLeaders] = useState<number[]>([])
@@ -192,14 +232,30 @@ export function Scoreboard() {
   const cols = useRef<ColumnRefs[]>(
     rows.map(() => ({ old: null, group: null, corr: null, score: null, total: null, incrementer: null, lastTotal: null })),
   )
+  // Marker lines every 50 points up to the highest the scale will reach; the scale picks which show.
+  const markers = useRef<MarkerRefs[]>(
+    Array.from({ length: Math.floor(peakScale(rows) / MARKER_UNIT) + 1 }, (_, k) => {
+      const value = k * MARKER_UNIT
+      return { value, line: null, label: null, ...markerPose(value, startScale) }
+    }),
+  )
 
-  // ApplyAllBarsAndCounters: stacked bars share one pixel budget (the 500 mark), so a player
-  // past it stays pinned at the top while the counter keeps climbing.
+  // ApplyAllBarsAndCounters: the stacked bars share the column's height at the current scale,
+  // which stretches past 500 to the tallest bar (scaleFor), so the leader stays at the top.
   const apply = (v: AnimValues) => {
+    const scale = scaleFor(v)
+    const pixelsPerPoint = BAR_CONTAINER_HEIGHT / scale
+    for (const m of markers.current) {
+      const pose = markerPose(m.value, scale)
+      if (m.line && pose.y !== m.y) m.line.style.bottom = `${pose.y}px`
+      if (m.line && pose.lineOn !== m.lineOn) m.line.style.opacity = pose.lineOn ? '1' : '0'
+      if (m.label && pose.labelOn !== m.labelOn) m.label.style.opacity = pose.labelOn ? '1' : '0'
+      Object.assign(m, pose)
+    }
     cols.current.forEach((c, i) => {
       let budget = BAR_CONTAINER_HEIGHT
       const take = (points: number) => {
-        const h = Math.min(Math.max(points * PIXELS_PER_POINT, 0), Math.max(0, budget))
+        const h = Math.min(Math.max(points * pixelsPerPoint, 0), Math.max(0, budget))
         budget -= h
         return h
       }
@@ -279,6 +335,8 @@ export function Scoreboard() {
         setIncrementers,
         phaseLabel: (phase) => {
           const t = tRef.current
+          if (phase === 'votes' && dmVoted) return t('Score_dm_votes')
+          if (phase === 'metric3') return t('Score_best_overall')
           if (phase !== 'metric1' && phase !== 'metric2') return t(PHASE_LABELS[phase])
           const metric = metrics[phase === 'metric1' ? 0 : 1]
           return metric ? t('Score_metric', t(METRIC_NAMES[metric])) : ''
@@ -299,12 +357,12 @@ export function Scoreboard() {
       ctrl.abort()
       window.removeEventListener('pointerdown', skip, true)
     }
-  }, [rows, metrics, gameOver])
+  }, [rows, metrics, gameOver, dmVoted])
 
   // Once the game is over the caption names the winners (in the current language). While the
   // scores come in it stays empty: each phase is named by the callout in the middle instead.
   const caption = winners.length
-    ? t(winners.length > 1 ? 'Score_tie_wins' : 'Score_wins', listNames(lang, winners.map((i) => rows[i].player.name)))
+    ? t(winners.length > 1 ? 'Score_tie_wins' : 'Score_wins', listNames(lang, winners.map((i) => rows[i].name)))
     : ''
 
   const onRoundButton = () => {
@@ -321,37 +379,41 @@ export function Scoreboard() {
         <Rect pos={[0, 785]} size={[1108, 215]} scale={0.8}>
           <Img size={header.size} sprite={header.sprite} preserve />
         </Rect>
-        <BarKey />
+        {corruptions && <BarKey />}
         {/* Shrinks to fit when a tie names several winners. */}
         <Text a={[0, 0.5, 1, 0.5]} pos={[0, 572]} size={[0, 119.73]} auto={[40, 75]} color="#282828FF">
           {caption}
         </Text>
 
-        {/* Marker lines every 50 points, labelled every 100 (CanvasGroup alpha 0.5). */}
+        {/* Marker lines (CanvasGroup alpha 0.5): at 500 points, every 50 labelled every 100, as in
+            Unity; sparser as the scale stretches. apply() moves them and fades them in and out. */}
         <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]} style={{ opacity: 0.5 }}>
-          {Array.from({ length: 11 }, (_, k) => {
-            const value = k * MARKER_STEP
-            return (
-              <Rect key={k} a={[0.5, 0, 0.5, 0]} pivot={[0.5, 0]} pos={[0, k * MARKER_PITCH]} size={[800, MARKER_LINE_HEIGHT]}>
+          {markers.current.map((m) => (
+            <div
+              key={m.value}
+              ref={(el) => void (m.line = el)}
+              style={{ position: 'absolute', left: 0, right: 0, bottom: m.y, height: MARKER_LINE_HEIGHT, opacity: m.lineOn ? 1 : 0, transition: MARKER_FADE }}
+            >
+              <Rect a={[0.5, 0, 0.5, 0]} pivot={[0.5, 0]} size={[800, MARKER_LINE_HEIGHT]}>
                 <Img sprite="Line 20_0" />
-                {LABELLED_MARKERS.includes(value) && (
+                <div ref={(el) => void (m.label = el)} style={{ position: 'absolute', inset: 0, opacity: m.labelOn ? 1 : 0, transition: MARKER_FADE }}>
                   <Text a={[1, 0.5, 1, 0.5]} pos={[-52.97, -20]} size={[105.93, 50]} fontSize={50} color="#414141FF" align="TopRight">
-                    {value}
+                    {m.value}
                   </Text>
-                )}
+                </div>
               </Rect>
-            )
-          })}
+            </div>
+          ))}
         </Rect>
 
         {/* Player columns (HorizontalLayoutGroup: left pad 100, spacing 25, bottom pad 4). */}
         <Rect a={[0, 0.5, 1, 0.5]} pos={[0, 78.68]} size={[0, 1100]}>
           {rows.map((row, i) => (
             <Rect
-              key={row.player.id}
+              key={row.key}
               a={[0, 0, 0, 0]}
               pivot={[0, 0]}
-              pos={[COLUMN_X0 + i * COLUMN_PITCH, 4]}
+              pos={[COLUMN_X0 + i * pitch, 4]}
               size={[90, 1100]}
               style={{ opacity: winners.length > 0 && !winners.includes(i) ? LOSER_DIM_ALPHA : 1 }}
             >
@@ -359,7 +421,8 @@ export function Scoreboard() {
               <Bar barRef={(el) => void (cols.current[i].group = el)} sprite="Group Score Bar" color="#FFFFFFFF" />
               <Bar barRef={(el) => void (cols.current[i].corr = el)} sprite="Corruption Score Bar" color="#FFFFFFFF" />
               <div ref={(el) => void (cols.current[i].score = el)} style={{ position: 'absolute', left: 0, width: 90, height: SCORE_HEIGHT, bottom: 0 }}>
-                <Text fontSize={50} color="#2F2F2FFF" align="Top">
+                {/* Wider than the column and on one line: past 500 a total can run to four digits. */}
+                <Text a={[0.5, 0, 0.5, 1]} size={[SCORE_TEXT_WIDTH, 0]} nowrap fontSize={50} color="#2F2F2FFF" align="Top">
                   <span ref={(el) => void (cols.current[i].total = el)} />
                 </Text>
                 {leaders.includes(i) && (
@@ -383,13 +446,13 @@ export function Scoreboard() {
           ))}
         </Rect>
 
-        {/* Rotated player names (not dimmed: they live outside the column CanvasGroups). */}
+        {/* Rotated player (or team) names (not dimmed: they live outside the column CanvasGroups). */}
         <Rect a={[0, 0.5, 1, 0.5]} pos={[0, -560.66]} size={[0, 178.68]}>
           {rows.map((row, i) => (
             <Text
-              key={row.player.id}
+              key={row.key}
               a={[0, 1, 0, 1]}
-              pos={[145 + i * COLUMN_PITCH, -90]}
+              pos={[145 + i * pitch, -90]}
               size={[150, 100]}
               rot={70}
               font="Liberation"
@@ -398,7 +461,7 @@ export function Scoreboard() {
               color="#282728FF"
               align="Right"
             >
-              {row.player.name}
+              {row.name}
             </Text>
           ))}
         </Rect>

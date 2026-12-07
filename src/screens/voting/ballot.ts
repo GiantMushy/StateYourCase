@@ -1,6 +1,10 @@
-// Pure slot bookkeeping for the Voting screen — a line-by-line port of VotingController's
-// OnGroupClicked / PlaceGroupInSlot / ReturnToGrid / MoveToSlot / MoveToGrid and the DM
-// clone logic. Functions mutate an immer draft.
+// Pure slot bookkeeping for the Voting screen — a port of VotingController's OnGroupClicked /
+// PlaceGroupInSlot / ReturnToGrid / MoveToSlot / MoveToGrid and the DM clone logic, which lets
+// one group fill several of the DM's slots. Functions mutate an immer draft.
+// Not in Unity: the DM may have three slots (Best Overall), so a clone entering a slot spawns
+// another while the group could still fill one more; and a clone sent back to the grid stays
+// there as the group's card unless the group already has one there (Unity destroyed it, leaving
+// a group still in a slot with no card to pick it again).
 
 export interface Card {
   /** React key; clones get a fresh key each time they are spawned (Unity Instantiate). */
@@ -15,18 +19,19 @@ export interface Ballot {
   cards: Card[]
   /** slotOccupants: card key per vote slot, null = empty. */
   slots: (string | null)[]
-  /** DM metric voting allows one group in both slots via clones. */
+  /** DM metric voting allows one group in several slots via clones. */
   dm: boolean
   maxSelections: number
   cloneSeq: number
 }
 
-export function createBallot(choiceCount: number, dm: boolean): Ballot {
+/** `dmSlots`: the DM's metric picks, 2 or (with Best Overall) 3. */
+export function createBallot(choiceCount: number, dm: boolean, dmSlots: 2 | 3 = 2): Ballot {
   return {
     cards: Array.from({ length: choiceCount }, (_, i) => ({ key: `g${i}`, group: i, isClone: false })),
     slots: [null, null, null],
     dm,
-    maxSelections: dm || choiceCount <= 2 ? 2 : 3,
+    maxSelections: dm ? dmSlots : choiceCount <= 2 ? 2 : 3,
     cloneSeq: 0,
   }
 }
@@ -43,31 +48,35 @@ function firstEmptySlot(b: Ballot) {
   return -1
 }
 
-function spawnClone(b: Ballot, original: Card) {
-  if (b.cards.some((c) => c.isClone && c.group === original.group)) return
-  b.cards.push({ key: `clone${b.cloneSeq++}`, group: original.group, isClone: true })
+/** The group's cards that sit in the grid (not in a slot). */
+const inGrid = (b: Ballot, group: number) => b.cards.filter((c) => c.group === group && slotOf(b, c.key) < 0)
+
+/** After a card of the group took a slot: a fresh copy in the grid, while the group could fill another slot. */
+function spawnClone(b: Ballot, group: number) {
+  if (inGrid(b, group).length || b.cards.filter((c) => c.group === group).length >= b.maxSelections) return
+  b.cards.push({ key: `clone${b.cloneSeq++}`, group, isClone: true })
 }
 
-function destroyClone(b: Ballot, group: number) {
-  const clone = b.cards.find((c) => c.isClone && c.group === group)
-  if (!clone) return
-  b.slots = b.slots.map((s) => (s === clone.key ? null : s))
-  b.cards = b.cards.filter((c) => c !== clone)
+function destroyClones(b: Ballot, group: number) {
+  const clones = new Set(b.cards.filter((c) => c.isClone && c.group === group).map((c) => c.key))
+  b.slots = b.slots.map((s) => (s !== null && clones.has(s) ? null : s))
+  b.cards = b.cards.filter((c) => !clones.has(c.key))
 }
 
 function moveToSlot(b: Ballot, key: string, slot: number) {
   b.slots[slot] = key
   const card = cardOf(b, key)
-  if (b.dm && card && !card.isClone) spawnClone(b, card)
+  if (b.dm && card) spawnClone(b, card.group)
 }
 
 function moveToGrid(b: Ballot, key: string) {
   b.slots = b.slots.map((s) => (s === key ? null : s))
   const card = cardOf(b, key)
   if (!b.dm || !card) return
-  // A clone returning to the grid is destroyed; an original takes its clone with it.
-  if (card.isClone) b.cards = b.cards.filter((c) => c !== card)
-  else destroyClone(b, card.group)
+  // An original takes its clones with it; a clone returning to the grid is destroyed unless it
+  // is now its group's only card there.
+  if (!card.isClone) destroyClones(b, card.group)
+  else if (inGrid(b, card.group).length > 1) b.cards = b.cards.filter((c) => c !== card)
 }
 
 /** Short click: toggle between the grid and the topmost free slot. */
