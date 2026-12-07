@@ -164,7 +164,16 @@ Original C# lives in `../Partyament/Assets/Scripts`.
   React state every frame: re-rendering a whole screen per frame (the DM screen's tape swap did)
   stalled iPads. The tape swap is WAAPI keyframes sampled from its curves, set off with `setOff`,
   with a shadow drawn once and faded (not an animated `filter`); its counter reads a `Clock`
-  (`dm/timer.ts`), so only the readout redraws as the time changes.
+  (`dm/timer.ts`), so only the readout redraws as the time changes. Pack Selection's carousel
+  writes its cards' transforms and the backdrop's tint (`shell/tint.ts`) straight to the page
+  while a finger drags it, then hands the spring home to the compositor as keyframes (the tint as
+  an opacity fade between two plain colour layers) and commits the colour to the store once it
+  settles. A swipe used to re-render the app every frame, and a frame loop stepping the spring
+  from script still stuttered on iOS. Motion that never ends (the Scoreboard crown's bob, the
+  cassette reels) is a CSS animation, not a frame loop.
+- **Slides are about ten frames long:** `SLIDE` is 90% home in 125 ms. At omega 44 it went most
+  of the way in four 60 Hz frames, a third of the screen in one, so one late frame on iOS turned
+  a slide into a jump. Keep a spring's per-frame step small rather than making it faster.
 - **Auto-size words:** `Text` auto-size only accepts a size if the widest word fits on its line
   (measured with canvas text metrics: under CSS zoom WebKit misreports sideways overflow), so text
   shrinks before a word is split.

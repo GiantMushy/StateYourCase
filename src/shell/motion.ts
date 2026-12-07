@@ -43,8 +43,12 @@ export interface Spring {
   omega: number
   zeta: number
 }
-/** Sideways slides: 90% there in 60 ms, one ~40-unit overshoot at 100 ms, home within 165 ms. */
-const SLIDE: Spring = { omega: 44, zeta: 0.72 }
+/**
+ * Sideways slides: 90% there in 125 ms, a slight overshoot, home within 350 ms. At most ~17% of
+ * the way per 60 Hz frame, over about ten frames (omega 44 went 90% of the way in four frames, a
+ * third of the screen in one: one late frame on iOS, and the slide was a jump).
+ */
+const SLIDE: Spring = { omega: 24, zeta: 0.8 }
 /** Rising in from below: 90% in 135 ms, home within 380 ms. */
 const RISE: Spring = { omega: 20, zeta: 0.72 }
 /** Dropped in from above: lands with a bounce, home within ~450 ms. */
@@ -62,7 +66,7 @@ const EDGE_STAGGER = 0.01
 const LIFT_STAGGER = 0.09
 
 /** Lean into sideways speed (degrees per unit/s); about 4° at full speed. */
-const LEAN = 2e-4
+const LEAN = 3.5e-4
 /** Pieces wider than this lean less (a wide panel tilting 4° looks like it is falling over). */
 const LEAN_WIDTH = 380
 /** The lean follows the speed through this pendulum: it lags, sways once past upright and stops (~175 ms). */
@@ -529,7 +533,7 @@ const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.
 /**
  * On WebKit, every animation set off waits this much more (seconds) in its first pose: the
  * compositor only gets running animations on its next layer-tree commit, one to three frames after
- * their clock starts (iPhone 17 Pro), and a slide that is 90% home in 60 ms lost its start to that.
+ * their clock starts (iPhone 17 Pro), and a slide lost its first frames to that.
  */
 export const LEAD_IN = WEBKIT ? 0.05 : 0
 
@@ -738,7 +742,7 @@ export function enterScreen(kind: NavKind) {
     track(anims)
     // Set off once this frame (the heavy one) has been drawn, with the leaving pieces; input waits
     // until they are nearly home.
-    const settle = Math.max(0, ...delays) + (vertical ? 0.18 : 0.1)
+    const settle = Math.max(0, ...delays) + (vertical ? 0.18 : 0.13)
     block(settle)
     setOff(anims, 2, () => {
       releaseLeaving()

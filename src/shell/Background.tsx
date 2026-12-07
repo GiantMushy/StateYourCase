@@ -8,8 +8,9 @@
 import type { CSSProperties } from 'react'
 import { Img } from '../ui/Img'
 import { linearAlpha } from '../ui/linearBlend'
-import { Rect, STRETCH, type V2 } from '../ui/Rect'
+import { Rect, type V2 } from '../ui/Rect'
 import { registerBackdrop } from './motion'
+import { registerTint, registerTintOverlay } from './tint'
 
 interface Seat {
   sprite: string
@@ -88,7 +89,11 @@ function Ring({ pos, seats }: { pos: V2; seats: Seat[] }) {
 export function Background({ color = '#48CFCBFF' }: { color?: string }) {
   return (
     <Rect pos={[-74.85, 89.78]} size={[10000, 8000]}>
-      <Img a={STRETCH} color={color} />
+      {/* Opaque, so a plain fill, with a second colour that fades over it (shell/tint.ts). Layers
+          of their own: a plain colour layer is recoloured without painting, where in the page's
+          layer a new tint repainted everything drawn there (each frame of a Pack Selection swipe). */}
+      <div ref={registerTint} style={{ position: 'absolute', inset: 0, backgroundColor: color.slice(0, 7), willChange: 'transform' }} />
+      <div ref={registerTintOverlay} style={{ position: 'absolute', inset: 0, opacity: 0, willChange: 'opacity' }} />
       <div ref={registerBackdrop} style={{ position: 'absolute', inset: 0 }}>
         <Ring pos={[-1900, -1000]} seats={SMALL} />
         <Ring pos={[2000, 1000]} seats={BIG} />

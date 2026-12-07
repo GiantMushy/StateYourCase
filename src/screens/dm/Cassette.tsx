@@ -1,10 +1,8 @@
 // The presenting group as a cassette tape (redesign, not in Unity), drawn like the rack's mini
 // tapes: a plain shell, a paper label with the group name, its For/Against side and one ruled
 // line per player, and a reel window below. The reels spin while the timer runs.
-import { useRef } from 'react'
 import type { Group, Player } from '../../game/types'
 import { useT } from '../../i18n'
-import { useFrame } from '../../ui/anim'
 import { Rect, type RectProps } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
 
@@ -26,6 +24,11 @@ const HUB_R = 32
 const PACK_R = 58
 /** Reel speed in degrees per second. */
 const SPIN_SPEED = 200
+/** A hub's box, around its circle and outline. */
+const HUB_BOX = 2 * HUB_R + 8
+/** Cassette x / y (units) as a percentage of its width / height. */
+const pctX = (x: number) => `${(x / CASSETTE_W) * 100}%`
+const pctY = (y: number) => `${(y / CASSETTE_H) * 100}%`
 
 /** Top-left box in the cassette's own coordinates (y down) as Rect props. */
 const box = (x: number, y: number, w: number, h: number): RectProps => ({ a: [0, 1, 0, 1], pivot: [0, 1], pos: [x, -y], size: [w, h] })
@@ -38,14 +41,6 @@ export interface CassetteProps extends RectProps {
 
 export function Cassette({ group, players, spinning, ...rect }: CassetteProps) {
   const t = useT()
-
-  // The reel angle lives outside React: the reels turn every frame.
-  const reelRefs = [useRef<SVGGElement>(null), useRef<SVGGElement>(null)]
-  const angle = useRef(0)
-  useFrame((dt) => {
-    angle.current = (angle.current + SPIN_SPEED * dt) % 360
-    reelRefs.forEach((r, i) => r.current?.setAttribute('transform', `rotate(${angle.current} ${REEL_X[i]} ${REEL_Y})`))
-  }, spinning)
 
   // Names on ruled lines: one column for up to three players, then two.
   const cols = players.length > 3 ? 2 : 1
@@ -79,19 +74,36 @@ export function Cassette({ group, players, spinning, ...rect }: CassetteProps) {
 
         {/* Reel window: two equal tape packs and the turning hubs. */}
         <rect x={WIN.x} y={WIN.y} width={WIN.w} height={WIN.h} rx={WIN.h / 2} fill="#B7B7B7" stroke={INK} strokeWidth={8} />
-        {REEL_X.map((x, i) => (
-          <g key={x}>
-            <circle cx={x} cy={REEL_Y} r={PACK_R} fill={DARK} />
-            <g ref={reelRefs[i]}>
-              <circle cx={x} cy={REEL_Y} r={HUB_R} fill="#F5F5F5" stroke={INK} strokeWidth={6} />
-              {[0, 60, 120, 180, 240, 300].map((deg) => (
-                <rect key={deg} x={x - 5} y={REEL_Y - HUB_R + 4} width={10} height={14} rx={3} fill={INK} transform={`rotate(${deg} ${x} ${REEL_Y})`} />
-              ))}
-              <circle cx={x} cy={REEL_Y} r={9} fill={INK} />
-            </g>
-          </g>
+        {REEL_X.map((x) => (
+          <circle key={x} cx={x} cy={REEL_Y} r={PACK_R} fill={DARK} />
         ))}
       </svg>
+
+      {/* The turning hubs: layers of their own, spun by the compositor while the timer runs (a
+          frame loop turning them inside the tape's drawing repainted it every frame). Paused,
+          they keep their angle. */}
+      {REEL_X.map((x) => (
+        <div
+          key={x}
+          style={{
+            position: 'absolute',
+            left: pctX(x - HUB_BOX / 2),
+            top: pctY(REEL_Y - HUB_BOX / 2),
+            width: pctX(HUB_BOX),
+            height: pctY(HUB_BOX),
+            animation: `spin ${360 / SPIN_SPEED}s linear infinite`,
+            animationPlayState: spinning ? 'running' : 'paused',
+          }}
+        >
+          <svg width="100%" height="100%" viewBox={`${-HUB_BOX / 2} ${-HUB_BOX / 2} ${HUB_BOX} ${HUB_BOX}`} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+            <circle r={HUB_R} fill="#F5F5F5" stroke={INK} strokeWidth={6} />
+            {[0, 60, 120, 180, 240, 300].map((deg) => (
+              <rect key={deg} x={-5} y={-HUB_R + 4} width={10} height={14} rx={3} fill={INK} transform={`rotate(${deg})`} />
+            ))}
+            <circle r={9} fill={INK} />
+          </svg>
+        </div>
+      ))}
 
       <Text {...box(LABEL.x + 30, LABEL.y + 4, LABEL.w * 0.58, TITLE_H - 4)} auto={[40, 62]} color="#282828FF" align="MidlineLeft" nowrap>
         {group.name}

@@ -6,7 +6,6 @@ import * as M from '../game/model'
 import { useGame } from '../game/store'
 import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
 import { reducedMotion } from '../shell/motion'
-import { useFrame } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
@@ -41,8 +40,13 @@ const CROWN_POS: V2[] = [[-10, 21.4], [-10, 21.4], [-10, 21.4], [-10, 21.4], [-1
 /** One leader wears gold; players tied for first each wear silver. */
 const CROWN_GOLD = '#DBE90AFF'
 const CROWN_SILVER = '#E8EDF2FF'
-const CROWN_BOB_AMPLITUDE = 6
-const CROWN_BOB_SPEED = 2.5
+/**
+ * The leaders' crowns bob 6 units up and down every 2.5 s (keyframes crown-bob in index.css), as a
+ * CSS animation: a frame loop kept the main thread busy every frame the scores were on screen.
+ * Each half swing eases like a sine, starting from the middle on the way up.
+ */
+const CROWN_BOB_HALF = Math.PI / 2.5
+const CROWN_BOB = `crown-bob ${CROWN_BOB_HALF}s cubic-bezier(0.37, 0, 0.63, 1) ${-CROWN_BOB_HALF / 2}s infinite alternate`
 const LOSER_DIM_ALPHA = 0.5
 
 // Not in Unity: each phase is named in the middle of the screen, then lands with a shake.
@@ -188,7 +192,6 @@ export function Scoreboard() {
   const cols = useRef<ColumnRefs[]>(
     rows.map(() => ({ old: null, group: null, corr: null, score: null, total: null, incrementer: null, lastTotal: null })),
   )
-  const crownRefs = useRef<(HTMLDivElement | null)[]>([])
 
   // ApplyAllBarsAndCounters: stacked bars share one pixel budget (the 500 mark), so a player
   // past it stays pinned at the top while the counter keeps climbing.
@@ -298,14 +301,6 @@ export function Scoreboard() {
     }
   }, [rows, metrics, gameOver])
 
-  // Leader crown bob (unscaled time; not affected by fast-forward).
-  const bobTime = useRef(0)
-  useFrame((dt) => {
-    bobTime.current += dt
-    const offset = Math.sin(bobTime.current * CROWN_BOB_SPEED) * CROWN_BOB_AMPLITUDE
-    for (const crown of crownRefs.current) if (crown) crown.style.transform = `translateY(${-offset}px)`
-  }, leaders.length > 0)
-
   // Once the game is over the caption names the winners (in the current language). While the
   // scores come in it stays empty: each phase is named by the callout in the middle instead.
   const caption = winners.length
@@ -368,7 +363,7 @@ export function Scoreboard() {
                   <span ref={(el) => void (cols.current[i].total = el)} />
                 </Text>
                 {leaders.includes(i) && (
-                  <div ref={(el) => void (crownRefs.current[i] = el)} style={{ position: 'absolute', inset: 0 }}>
+                  <div style={{ position: 'absolute', inset: 0, animation: CROWN_BOB }}>
                     <Rect a={[0, 1, 0, 1]} pos={CROWN_POS[i]} size={[512, 512]} scale={0.2} rot={15.336}>
                       <Img sprite="crown" color={leaders.length > 1 ? CROWN_SILVER : CROWN_GOLD} />
                     </Rect>

@@ -66,6 +66,16 @@ body {
   }
 }
 
+/* The Scoreboard leaders' crowns (Scoreboard.tsx CROWN_BOB). */
+@keyframes crown-bob {
+  from {
+    transform: translateY(6px);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+
 /* Scrollable areas (Unity ScrollRect) without visible scrollbars. */
 .scroll-y {
   overflow-x: hidden;
