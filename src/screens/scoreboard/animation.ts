@@ -6,10 +6,40 @@ import type { Player } from '../../game/types'
 import { clamp01, easeInOutCubic, easeOutCubic } from '../../ui/anim'
 
 // Inspector values (ScoreboardController on the Scoreboard panel).
+/** The scale's least top: 500 points fill the column, as in Unity. */
 export const MAX_SCORE = 500
 /** barContainerHeight is 0 in the scene, so Unity auto-detects 0.9 × the 1100-unit column. */
 export const BAR_CONTAINER_HEIGHT = 990
-export const PIXELS_PER_POINT = BAR_CONTAINER_HEIGHT / MAX_SCORE
+
+/**
+ * Not in Unity, where the game ended at 500 and a bar past it was cut off: once a bar passes 500
+ * the scale stretches to it, so the leader stays at the top while everyone else's bar (and the
+ * marker lines) shrink to match. Bars are drawn as their parts, each at least 0.
+ */
+export function scaleFor(v: Pick<AnimValues, 'old' | 'group' | 'corr'>) {
+  const pos = (x: number) => Math.max(0, x)
+  return Math.max(MAX_SCORE, ...v.old.map((o, i) => pos(o) + pos(v.group[i]) + pos(v.corr[i])))
+}
+
+/** The highest the scale gets during the reveal: the bars only grow until the penalties. */
+export function peakScale(rows: Row[]) {
+  return scaleFor({
+    old: rows.map((r) => r.oldScore),
+    group: rows.map((r) => r.voteScore + r.metric1Score + r.metric2Score + r.metric3Score),
+    corr: rows.map((r) => r.player.roundCorruptionScore + r.player.stolenScore),
+  })
+}
+
+/** Marker spacing (points between lines, between labelled lines), widened as the scale grows. */
+const MARKER_STEPS: readonly (readonly [number, number])[] = [[50, 100], [100, 200], [250, 500], [500, 1000], [1000, 2000], [2500, 5000]]
+/** Labels at least this far apart (canvas units); at 500 points, 100-point labels are 198 apart. */
+const MIN_LABEL_GAP = 140
+
+export function markerSteps(scale: number) {
+  const fit = MARKER_STEPS.find(([, label]) => (label * BAR_CONTAINER_HEIGHT) / scale >= MIN_LABEL_GAP)
+  const [line, label] = fit ?? MARKER_STEPS[MARKER_STEPS.length - 1]
+  return { line, label }
+}
 const INITIAL_HOLD_DELAY = 0.25
 /** Not in Unity: each phase is first named in the middle of the screen, for this long… */
 const CALLOUT_HOLD = 0.85
@@ -17,39 +47,71 @@ const CALLOUT_HOLD = 0.85
 const PER_PHASE_DURATION = 0.4
 const INTER_PHASE_DELAY = 0.45
 const DEDUCT_DURATION = 0.5
+/** Not in Unity: a total that a penalty took below zero shows for this long… */
+const FLOOR_HOLD = 0.7
+/** …then climbs back to zero (nobody goes negative). */
+const FLOOR_CLIMB = 0.4
 
 export interface Row {
+  /** React key: one per player, or per team when the board shows teams. */
+  key: string
+  /** The column's name: the player's, or the team's. */
+  name: string
+  /** The player, or a team's first member (every member has the same score: see buildRows). */
   player: Player
   voteScore: number
   metric1Score: number
   metric2Score: number
+  /** The DM's Best Overall pick (Team Voting off, 4+ teams). */
+  metric3Score: number
   oldScore: number
+  /** Where the total ends: never below zero. */
   actualTotal: number
   penalty: number
   /** Points lost by being correctly accused: applied silently at the end. */
   accusedLoss: number
 }
 
-/** BuildRows: non-DM players in id order, at most seven slots. */
-export function buildRows(g: M.GameData): Row[] {
-  return M.nonDmPlayers(g)
-    .slice(0, 7)
-    .map((p) => {
-      const grp = g.groups[p.groupId]
-      const groupScore = grp?.score ?? 0
-      const gross = p.oldScore + groupScore + p.roundCorruptionScore + p.stolenScore
-      const actual = p.oldScore + groupScore + p.score
-      return {
-        player: p,
-        voteScore: grp?.voteScore ?? 0,
-        metric1Score: grp?.metric1Score ?? 0,
-        metric2Score: grp?.metric2Score ?? 0,
-        oldScore: p.oldScore,
-        actualTotal: actual,
-        penalty: p.penaltyScore,
-        accusedLoss: Math.max(0, gross - actual - p.penaltyScore),
-      }
+function rowOf(g: M.GameData, p: Player, key: string, name: string): Row {
+  const grp = g.groups[p.groupId]
+  const groupScore = grp?.score ?? 0
+  const gross = p.oldScore + groupScore + p.roundCorruptionScore + p.stolenScore
+  const actual = p.oldScore + groupScore + p.score
+  return {
+    key,
+    name,
+    player: p,
+    voteScore: grp?.voteScore ?? 0,
+    metric1Score: grp?.metric1Score ?? 0,
+    metric2Score: grp?.metric2Score ?? 0,
+    metric3Score: grp?.metric3Score ?? 0,
+    oldScore: p.oldScore,
+    actualTotal: Math.max(0, actual),
+    penalty: p.penaltyScore,
+    accusedLoss: Math.max(0, gross - actual - p.penaltyScore),
+  }
+}
+
+/**
+ * BuildRows: non-DM players in id order, at most seven slots. With `withDm` (DM Shuffle; not in
+ * Unity) the DM too, at most eight: everyone is a player who scores in other rounds, and the
+ * winner can be this round's DM. With `byTeam` (not in Unity), one column per team instead,
+ * named after the team, or after its player for a one-player team. The board shows teams when
+ * nothing can split a team's members: with Corruptions off nobody earns, steals or loses points
+ * alone (no corruptions, no accusations), and the teams stay the same all game unless DM Shuffle
+ * moves players between the DM and a team.
+ */
+export function buildRows(g: M.GameData, { byTeam = false, withDm = false } = {}): Row[] {
+  if (withDm) return M.playerList(g).slice(0, 8).map((p) => rowOf(g, p, `p${p.id}`, p.name))
+  if (!byTeam) return M.nonDmPlayers(g).slice(0, 7).map((p) => rowOf(g, p, `p${p.id}`, p.name))
+  return M.groupList(g)
+    .flatMap((grp) => {
+      const members = M.playersInGroup(g, grp.id)
+      if (!members.length) return []
+      const solo = members.length === 1
+      return [rowOf(g, members[0], solo ? `p${members[0].id}` : `g${grp.id}`, solo ? members[0].name : grp.name)]
     })
+    .slice(0, 7)
 }
 
 /** Animated per-row values (score points, not pixels). */
@@ -74,7 +136,7 @@ export interface AnimCallbacks {
   impact: () => void
 }
 
-export type Phase = 'votes' | 'metric1' | 'metric2' | 'corruptions' | 'stolen' | 'penalties'
+export type Phase = 'votes' | 'metric1' | 'metric2' | 'metric3' | 'corruptions' | 'stolen' | 'penalties'
 
 /** The rows sharing the highest actual total: one leader, or everyone tied for first (Unity crowned only the first of them). */
 export function leadingRows(rows: Row[]) {
@@ -176,6 +238,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
     { phase: 'votes', bar: 'group', delta: rows.map((r) => r.voteScore) },
     { phase: 'metric1', bar: 'group', delta: rows.map((r) => r.metric1Score) },
     { phase: 'metric2', bar: 'group', delta: rows.map((r) => r.metric2Score) },
+    { phase: 'metric3', bar: 'group', delta: rows.map((r) => r.metric3Score) },
     { phase: 'corruptions', bar: 'corr', delta: rows.map((r) => r.player.roundCorruptionScore) },
     // Stolen points stack into the corruption bar.
     { phase: 'stolen', bar: 'corr', delta: rows.map((r) => r.player.stolenScore) },
@@ -190,11 +253,11 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
   }
 
   const penalties = rows.map((r) => r.penalty)
-  if (penalties.some((p) => p !== 0)) {
+  const penalised = penalties.some((p) => p !== 0)
+  if (penalised) {
     await announce(cb.phaseLabel('penalties'))
     showIncrementers(penalties, true)
     await deduct(penalties)
-    hideIncrementers()
   }
 
   // accusedLoss is parked on the overflow so the total reaches actualTotal without a flash;
@@ -206,4 +269,27 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
     }
   })
   cb.apply(v)
+
+  // Nobody goes below zero (not in Unity): a total a penalty took under zero shows, with its
+  // "-N", for a moment, then climbs back to 0.
+  const under = rows.map((_, i) => v.totals[i] < 0)
+  if (under.some(Boolean)) {
+    await wait(FLOOR_HOLD)
+    const from = [...v.overflow]
+    // Total = bars − overflow, so an overflow equal to the bars puts the total at zero.
+    const to = rows.map((_, i) => (under[i] ? v.old[i] + v.group[i] + v.corr[i] : from[i]))
+    const set = (eased: number) => {
+      for (let i = 0; i < n; i++) {
+        v.overflow[i] = from[i] + (to[i] - from[i]) * eased
+        recompute(i)
+      }
+      cb.apply(v)
+    }
+    for (let t = 0; t < FLOOR_CLIMB; ) {
+      t += await frame()
+      set(easeOutCubic(clamp01(t / FLOOR_CLIMB)))
+    }
+    set(1)
+  }
+  if (penalised) hideIncrementers()
 }

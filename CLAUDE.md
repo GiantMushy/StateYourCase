@@ -160,7 +160,20 @@ Original C# lives in `../Partyament/Assets/Scripts`.
   animate or toggle inherited properties like `visibility` on containers that screens mount
   into: every `transition: all` inside picks it up as a main-thread animation. In dev, each
   transition's setup is a User Timing measure (`motion: leave` / `motion: enter`); a Performance
-  trace should show no `Animation` events with `compositeFailed`.
+  trace should show no `Animation` events with `compositeFailed`. Don't drive a motion by setting
+  React state every frame: re-rendering a whole screen per frame (the DM screen's tape swap did)
+  stalled iPads. The tape swap is WAAPI keyframes sampled from its curves, set off with `setOff`,
+  with a shadow drawn once and faded (not an animated `filter`); its counter reads a `Clock`
+  (`dm/timer.ts`), so only the readout redraws as the time changes. Pack Selection's carousel
+  writes its cards' transforms and the backdrop's tint (`shell/tint.ts`) straight to the page
+  while a finger drags it, then hands the spring home to the compositor as keyframes (the tint as
+  an opacity fade between two plain colour layers) and commits the colour to the store once it
+  settles. A swipe used to re-render the app every frame, and a frame loop stepping the spring
+  from script still stuttered on iOS. Motion that never ends (the Scoreboard crown's bob, the
+  cassette reels) is a CSS animation, not a frame loop.
+- **Slides are about ten frames long:** `SLIDE` is 90% home in 125 ms. At omega 44 it went most
+  of the way in four 60 Hz frames, a third of the screen in one, so one late frame on iOS turned
+  a slide into a jump. Keep a spring's per-frame step small rather than making it faster.
 - **Auto-size words:** `Text` auto-size only accepts a size if the widest word fits on its line
   (measured with canvas text metrics: under CSS zoom WebKit misreports sideways overflow), so text
   shrinks before a word is split.
@@ -179,8 +192,10 @@ Original C# lives in `../Partyament/Assets/Scripts`.
 ## Tests
 
 **Before any TestFlight build, run `npm run ios:smoke`** (`scripts/ios-smoke.sh`): it builds a
-screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on every installed iPhone/iPad model and
-an iPhone 13, and saves each screen plus a held 3D button to `test-results/ios-smoke/<device>/`
+screen-tour app (`VITE_TOUR=1`, `src/dev/tour.ts`), runs it on an iPhone 13, an iPhone 17 Pro and an
+iPad Pro 13-inch (M4) simulator (`--all`: every installed iPhone/iPad model, but each booted simulator
+keeps 2-4 GB of disk, and that filled a 228 GB Mac), and saves each screen plus a held 3D button to
+`test-results/ios-smoke/<device>/`
 (with a `sheet.png` contact sheet). The tour ends with its animations (forward/back transitions,
 the Assign Groups fly-in, the score reveal, the next-round and new-game title cards), each
 recorded as a clip (`NN-name.mp4`, plus a film strip when ffmpeg is installed). Review the sheets
@@ -203,7 +218,10 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
 - Unity "Selected" (sticky pressed look after tapping a normal button) is not reproduced; ToggleButton
   latches (tabs, timer buttons) are, via `selected`.
 - New Game also resets accusation flags (Unity forgot to).
-- Pressed buttons keep an opaque face (Unity's clip faded it to 58%).
+- Pressed buttons keep an opaque face (Unity's clip faded it to 58%), and so do the DM's disabled
+  timer keys (Unity: 15%, which let the deck's black strip split each key in two).
+- The DM screen's Objectives area ends under the shown panel's cards, with room to clear Next
+  (Unity: a fixed 1949 tall, a screen's height of empty scroll under a short list).
 - The selected Versus/Scenario tab is locked down: no hover/press effect.
 - AssignPositions swap buttons press down like the shuffle button (Unity had no transition).
 - DM objective card names auto-shrink and stop short of the points badge (Unity let long names
@@ -238,6 +256,45 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   button, and the round/new-game title cards, are translated (Unity: English only). A key under
   the header says what the bars are (not in Unity): green, points from votes; red, points from
   corruptions. The header sits 35 units higher and the caption 30 lower to make room.
+- The game lasts a set number of rounds (menu setting, 1-5, default 3); nobody wins early at 500
+  (Unity: 3 rounds or 500, whichever came first). On the Scoreboard, once a bar passes 500 the scale
+  stretches to it, frame by frame during the reveal (`scaleFor`): the leader stays at the top, the
+  other bars and the marker lines shrink with it, and the lines thin out (`markerSteps`: labels
+  at least 140 units apart) with a short fade. Totals may run to four digits (Unity cut bars off at
+  500 and its scale never changed). With Corruptions off (and DM Shuffle off) it shows one column
+  per team, named after the team, or after its player for a one-player team (`buildRows`):
+  nothing can split a team's members then (Unity: always one per player). The bar key is hidden
+  then: every bar is green. With DM Shuffle the DM has a column too (up to eight, 98 apart), so
+  this round's DM can be crowned the winner (Unity: non-DM players only).
+- Nobody goes below zero (not in Unity): totals are floored at 0 (`playerGameTotal`,
+  `commitRoundScores`). On the Scoreboard a penalty that takes a total under zero shows the
+  negative total and its "-N" for a moment, then the counter climbs back to 0.
+- Menu settings (not in Unity; all locked from Assign Groups to the final scores): Morfís, Metrics,
+  Corruptions, Team Voting, Topic Rotation, DM Shuffle, and counts for the rounds and the timer's
+  minutes per team (1-5, default 1; Unity: a fixed 60 s). Morfís (a plain debate-club debate)
+  holds Metrics, Corruptions, Team Voting and Topic Rotation off and greys them out; their own
+  values come back when it is turned off (`isOn` in `store.ts`). The list scrolls when the screen
+  is too short for it.
+- Only the DM votes when Team Voting is off or there are two teams (as in Unity for two). With
+  Metrics on that's the metric vote, worth double whenever the teams cast no votes; with Metrics
+  off the DM ranks every team on the Voting screen, scored like a team's ballot (Unity skipped
+  straight to the scores), and the reveal calls it "Moderator's Votes". Team Voting off with 4+
+  teams gives the metric vote a third pick, Best Overall (`dmMetricSlots`, `metric3Score`).
+- Vote scoring (not in Unity): teams tied on ballot points share a place, each getting its full
+  points, and the next team takes the place after them; a team with no ballot points gets no
+  placement (Unity broke ties by group order). With Corruptions off every vote's points double
+  (placement, the DM's ranking, metric picks), since votes are all there is to score.
+- The DM's vote can hold seven teams (eight players, all solo): four rows of cards, a little
+  closer (Unity had six buttons and left the seventh out). One team may fill several of the DM's
+  slots through clones; a clone sent back to the grid stays as its team's card when the team has
+  none there (Unity destroyed it, leaving the team no card to pick again).
+- The DM isn't handed a phone they already hold (Unity always was): with Corruptions off the DM
+  screen follows Assign Positions directly, and the DM's vote follows the DM screen or the
+  objections directly. After the teams' votes the phone still goes back to the DM.
+- DM Shuffle picks the next DM among those who have been DM the fewest times (`dmHistory`), so
+  nobody is DM twice before everyone has been DM (Unity: anyone but the current DM).
+- Topic Rotation off: rounds after the first keep the topic and each team's side, and open past
+  Topic Selection (on Metric Selection, or Assign Positions with Metrics off, with no back arrow).
 - Score reveal: each phase is named big in the middle of the screen (word-art lettering; a name
   too wide for one line wraps onto two rather than shrinking), then lands: the name punches out,
   the screen shakes slightly and the bars shoot up (0.4 s; Unity grew them over 0.7 s with no
@@ -246,13 +303,16 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   skip.
 - A one-player group's voting hand-off says "I am" (Unity: always "We are").
 - The debate ends with the objections (not in Unity): the DM screen's Next first asks whether every
-  completed corruption is marked (when any are in play), then opens `Accusations` ("Any
-  objections?": the Accusation panel, no time limit) before voting. Its back arrow reopens the DM
+  completed corruption is marked (when any are in play; once every group has spoken, every
+  corruption is listed under Active for that, where Speech and Betrayal had dropped to Inactive),
+  then opens `Accusations` ("Any objections?": the Accusation panel, no time limit) before voting. Its back arrow reopens the DM
   screen finished (`debateDone`). The DM screen keeps its Accusation tab. With the Corruptions
   setting off, Next goes straight to voting as in Unity.
 - Judging an accusation (both places): once the accused is picked, a popup shows their corruption
   (the DM screen's card, read-only, or "has no corruption") with Correct / Incorrect and what each
-  is worth (Unity: two buttons under the list, judged from memory).
+  is worth (Unity: two buttons under the list, judged from memory). The points move as soon as
+  the DM answers; the finger poke afterwards is only the show, so leaving the screen mid-poke
+  loses nothing.
 - One word for the hidden tasks: "Corruption(s)" / "Spilling(ar)" everywhere a player reads it
   (the menu setting, the end-of-debate check, the accusation popup, the rulebook), never "secret
   objective". Code still says objective for the task text on a corruption card.

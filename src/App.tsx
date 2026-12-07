@@ -80,8 +80,9 @@ export default function App() {
         </>
       }
       minHeight={MIN_HEIGHT[screen]}
-      // The pack carousel spreads into the side bands on wide windows.
-      bleedX={screen === 'PackSelection'}
+      // The pack carousel spreads into the side bands on wide windows, and the DM's swapped tapes
+      // leave through them.
+      bleedX={screen === 'PackSelection' || screen === 'DMDisplay'}
     >
       <DragLayerProvider>
         <ScreenHost visit={visit}>

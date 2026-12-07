@@ -1,9 +1,10 @@
 // For/Against assignment (Unity AssignPositionsController). Every visit re-randomises the
 // stances, alternating from a coin-flipped first side so neighbouring groups oppose each
-// other; each group card's swap button flips its own stance.
+// other; each group card's swap button flips its own stance. With Topic Rotation off, later
+// rounds keep last round's sides (the debate carries on) and there is no topic to go back to.
 import { useLayoutEffect, useMemo, type CSSProperties } from 'react'
 import * as M from '../game/model'
-import { useGame } from '../game/store'
+import { isOn, keepsTopic, useGame } from '../game/store'
 import type { Group, Player, Position } from '../game/types'
 import { useLang, useT } from '../i18n'
 import { BackButton } from '../ui/BackButton'
@@ -25,11 +26,13 @@ export function AssignPositions() {
   const update = useGame((s) => s.update)
   const setScreen = useGame((s) => s.setScreen)
   const startCorruptionSequence = useGame((s) => s.startCorruptionSequence)
-  const metricsOn = useGame((s) => s.settings.metrics)
+  const metricsOn = useGame((s) => isOn(s.settings, 'metrics'))
+  const sameTopic = useGame(keepsTopic)
   const { height } = useStage()
 
   // OnEnable → RandomlyAssignPositions (groups ordered by id).
   useLayoutEffect(() => {
+    if (keepsTopic(useGame.getState())) return
     update((g) => {
       let current: Position = Math.random() > 0.5 ? 'For' : 'Against'
       for (const group of M.groupList(g)) {
@@ -63,7 +66,7 @@ export function AssignPositions() {
           </Rect>
 
           {/* Unity has it outside the scroll view; here it scrolls with the content. */}
-          <BackButton onClick={() => setScreen(metricsOn ? 'MetricSelection' : 'TopicSelection', 'back')} />
+          {(metricsOn || !sameTopic) && <BackButton onClick={() => setScreen(metricsOn ? 'MetricSelection' : 'TopicSelection', 'back')} />}
         </div>
       </div>
 

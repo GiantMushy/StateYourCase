@@ -5,25 +5,26 @@
 // Ending a turn (Stop, or the timer reaching 0) ejects the tape and drops in the next group's;
 // after the last group the deck is left empty and locked, and Next leads on to the objections
 // (Accusations), once the DM confirms every completed corruption is marked, then voting.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CONFIG } from '../game/config'
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
-import { useGame } from '../game/store'
+import { isOn, useGame } from '../game/store'
 import type { Corruption, CorruptionType, Player } from '../game/types'
 import { useLang, useT } from '../i18n'
-import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic, lerp, tween } from '../ui/anim'
+import { setOff } from '../shell/motion'
+import { clamp01, easeInCubic, easeInOutCubic, easeOutCubic, lerp } from '../ui/anim'
 import { Button3D } from '../ui/Button3D'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Img } from '../ui/Img'
-import { Rect, STRETCH } from '../ui/Rect'
+import { Rect, STRETCH, type RectProps } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
+import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { AccusationPanel } from './dm/AccusationPanel'
 import { Cassette, CASSETTE_H, CASSETTE_W, type CassetteProps } from './dm/Cassette'
 import { CassetteDeck, DECK_H, DECK_W } from './dm/CassetteDeck'
 import { NoCorruptionsCard, ObjectiveCard } from './dm/ObjectiveCard'
 import { ObjectiveTabs, type ObjectiveTab } from './dm/ObjectiveTabs'
-import { formatTime, type TimerState } from './dm/timer'
+import { createClock, type TimerState } from './dm/timer'
 import { TapeRack } from './dm/TapeRack'
 import { useSettle } from './dm/useSettle'
 
@@ -34,12 +35,45 @@ const SWAP_DISTANCE = 1150
 /** How high a tape is held above the well while it's out. */
 const LIFT = 44
 const easeOutBack = (u: number) => 1 + 2.4 * Math.pow(u - 1, 3) + 1.4 * Math.pow(u - 1, 2)
+/** The swap's moves at u (0–1 through SWAP_DURATION). */
+const swapAt = (u: number) => ({
+  // Outgoing tape: pops up out of the well, then is pulled off to the left.
+  lift: easeOutBack(clamp01(u / 0.28)),
+  exit: easeInCubic(clamp01((u - 0.22) / 0.4)),
+  // Incoming tape: slides in from the right held above the well, then drops into it.
+  enter: easeOutCubic(clamp01((u - 0.4) / 0.38)),
+  drop: easeInCubic(clamp01((u - 0.8) / 0.2)),
+})
+/** After the last group, the counter shows --:-- once the tape is this far along its way out. */
+const BLANK_AT_EXIT = 0.15
+/** The swap's animations are these curves sampled every 20 ms. */
+const SWAP_STEPS = 45
+const sampled = (frame: (u: number) => Keyframe): Keyframe[] =>
+  Array.from({ length: SWAP_STEPS + 1 }, (_, i) => ({ ...frame(i / SWAP_STEPS), offset: i / SWAP_STEPS }))
+/** A tape at x, turned by rot (Unity degrees) and held lift (0–1) up off the well. */
+const tapePose = (x: number, lift: number, rot: number, opacity: number): Keyframe => ({
+  transform: `translate(${x}px, ${-LIFT * lift}px) rotate(${-rot}deg) scale(${1 + 0.04 * lift})`,
+  opacity,
+})
+/** Its shadow, which grows (and drops further below it) the higher it is held. */
+const shadowPose = (lift: number): Keyframe => ({ opacity: clamp01(lift), transform: `translateY(${30 * (clamp01(lift) - 1)}px)` })
 /** Topic box: Unity's fixed size is the maximum; header height, text margins and padding. */
 const TOPIC_MAX_H = 541.18
 const TOPIC_HEADER_H = 125.5
 const TOPIC_MARGIN_X = 34.824 + 31.922
 const TOPIC_PAD_BOTTOM = 10.157
 const TOPIC_PAD_Y = 50
+
+/** Objectives box: Unity's size, and its panels' top below the box's top (the track at -1119,
+ *  1700 tall; the panels at -361 / -686, 750 / 1400 tall: both 14 above the track's top). */
+const OBJECTIVES_W = 1564
+const OBJECTIVES_H = 1949.27
+const PANEL_TOP = 1119 - 1700 / 2 + (361 - 750 / 2)
+/** Room left under a panel's content, inside the box's clip (a card's pop when it's marked done). */
+const PANEL_SLACK = 50
+/** The Next button (after the last group), which the end of the list has to clear. */
+const NEXT_Y = -750
+const NEXT_H = 200
 
 /** Inspector objectivesSlideOffset / objectivesSlideSpeed. */
 const TRACK_OFFSET: Record<ObjectiveTab, number> = { Accusation: 1000, Active: 0, Inactive: -1000 }
@@ -59,7 +93,9 @@ export function DMDisplay() {
   const game = useGame((s) => s.game)
   const startVotingSequence = useGame((s) => s.startVotingSequence)
   const finishDebate = useGame((s) => s.finishDebate)
-  const corruptionsOn = useGame((s) => s.settings.corruptions)
+  const corruptionsOn = useGame((s) => isOn(s.settings, 'corruptions'))
+  // Each team's turn on the timer (a menu setting, locked while the game runs).
+  const [turnSeconds] = useState(() => useGame.getState().settings.timerMinutes * 60)
 
   // OnEnable snapshot: group turn order by id. Back from the objections, every group has spoken.
   const [groups] = useState(() => M.groupList(useGame.getState().game))
@@ -71,49 +107,103 @@ export function DMDisplay() {
   // ---------------------------------------------------------------- timer + group turns
 
   const [timerState, setTimerState] = useState<TimerState>(debateDone ? 'AllGroupsDone' : 'Stopped')
-  const [time, setTime] = useState(() => formatTime(CONFIG.timerDuration))
-  const remaining = useRef<number>(CONFIG.timerDuration)
-  const showTime = (seconds: number) => {
-    remaining.current = seconds
-    setTime(formatTime(seconds))
-  }
+  const [clock] = useState(() => createClock(debateDone ? null : turnSeconds))
 
   /**
    * Non-null while tapes are swapped (Unity isTransitioning): the loaded tape ejects and leaves,
-   * the next group's tape (if any) drops in, and the counter rewinds to full meanwhile.
+   * the next group's tape (if any) drops in, and the counter rewinds to full meanwhile. React only
+   * renders its start and end; the tapes move on the compositor (the layout effect below).
    */
-  const [swap, setSwap] = useState<{ to: number | null; t: number } | null>(null)
-  const cancelSwap = useRef<(() => void) | null>(null)
-  useEffect(() => () => cancelSwap.current?.(), [])
+  const [swap, setSwap] = useState<{ to: number | null } | null>(null)
+  const currentRef = useRef<HTMLDivElement>(null)
+  const incomingRef = useRef<HTMLDivElement>(null)
+  const doneRef = useRef<HTMLDivElement>(null)
   // The deck dips as a tape lands in it.
   const deckRef = useRef<HTMLDivElement>(null)
-  const [landed, setLanded] = useState(0)
-  useEffect(() => {
-    if (landed) deckRef.current?.animate([{ translate: '0 0' }, { translate: '0 10px' }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' })
-  }, [landed])
+  // On a window wider than the canvas (pillarboxed: the iOS app, iPad) the screen reaches into the
+  // side bands (App: bleedX), so a swapped tape leaves at the window's edge, not the canvas's.
+  const { width, height, viewWidth } = useStage()
+  const band = Math.max(0, (viewWidth - width) / 2)
+  // Where the window is too wide for a tape to get out of sight (iPad), it fades as it goes.
+  const fades = SWAP_DISTANCE < width / 2 + band + CASSETTE_W / 2
 
   const swapTo = (to: number | null) => {
     setTimerState(to === null ? 'AllGroupsDone' : 'Stopped')
-    const from = remaining.current
-    setSwap({ to, t: 0 })
-    cancelSwap.current = tween(
-      SWAP_DURATION,
-      (raw) => {
-        const u = clamp01(raw)
-        setSwap({ to, t: u })
-        if (to !== null) showTime(lerp(from, CONFIG.timerDuration, easeInOutCubic(u)))
+    setSwap({ to })
+  }
+
+  // The swap's animations, built once the incoming tape (or the empty deck's message) is in the
+  // DOM. They wait in their first pose until the frame that first draws them is done (setOff): on
+  // an iPad that frame took a third of a second, which ate the start of the swap.
+  useLayoutEffect(() => {
+    if (!swap) return
+    const { to } = swap
+    const moves: Animation[] = []
+    const add = (el: Element | null | undefined, frame: (u: number) => Keyframe, fill: FillMode) => {
+      if (el) moves.push(el.animate(sampled(frame), { duration: SWAP_DURATION * 1000, fill }))
+    }
+    const shadowOf = (tape: HTMLElement | null) => tape?.querySelector('[data-shadow]')
+    // The outgoing tape stays where it went until React drops it; the others end at rest.
+    const out = currentRef.current
+    add(
+      out,
+      (u) => {
+        const { lift, exit } = swapAt(u)
+        return tapePose(-SWAP_DISTANCE * exit, lift, -10 * exit, fades ? 1 - clamp01((exit - 0.5) / 0.5) : 1)
       },
+      'forwards',
+    )
+    add(shadowOf(out), (u) => shadowPose(swapAt(u).lift), 'forwards')
+    const inc = incomingRef.current
+    add(
+      inc,
+      (u) => {
+        const { enter, drop } = swapAt(u)
+        return tapePose(SWAP_DISTANCE * (1 - enter), 1 - drop, 8 * (1 - enter), fades ? clamp01(enter / 0.5) : 1)
+      },
+      'backwards',
+    )
+    add(shadowOf(inc), (u) => shadowPose(1 - swapAt(u).drop), 'backwards')
+    add(doneRef.current, (u) => ({ opacity: clamp01((u - 0.6) / 0.4) }), 'backwards')
+    const dip =
+      to !== null && deckRef.current
+        ? deckRef.current.animate([{ translate: '0 0' }, { translate: '0 10px' }, { translate: '0 0' }], { duration: 180, delay: SWAP_DURATION * 1000, easing: 'ease-out' })
+        : null
+
+    // The counter rewinds to full in step with the tapes; after the last group it goes blank as
+    // the tape slides out.
+    const from = clock.get() ?? turnSeconds
+    const pace = moves[0]
+    let raf = 0
+    const count = () => {
+      const u = clamp01(Number(pace?.effect?.getComputedTiming().progress ?? 0))
+      if (to !== null) clock.set(lerp(from, turnSeconds, easeInOutCubic(u)))
+      else if (swapAt(u).exit >= BLANK_AT_EXIT) return clock.set(null)
+      raf = requestAnimationFrame(count)
+    }
+
+    let done = false
+    void Promise.all(moves.map((a) => a.finished)).then(
       () => {
-        cancelSwap.current = null
-        if (to !== null) {
-          showTime(CONFIG.timerDuration)
-          setLanded((n) => n + 1)
-        }
+        done = true
+        cancelAnimationFrame(raf)
+        clock.set(to === null ? null : turnSeconds)
         setGroupIndex(to ?? groups.length)
         setSwap(null)
       },
+      () => {},
     )
-  }
+    setOff(dip ? [...moves, dip] : moves, 2, () => {
+      raf = requestAnimationFrame(count)
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      // Left mid-swap. (At its end the landed tape's dip plays on.)
+      if (!done) for (const a of [...moves, dip]) a?.cancel()
+    }
+    // Built once per swap, with the window's width at its start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swap])
 
   const advanceToNextGroup = () => {
     const next = groupIndex + 1
@@ -131,13 +221,14 @@ export function DMDisplay() {
     const tick = (now: number) => {
       const dt = Math.max(0, now - last) / 1000
       last = now
-      showTime(Math.max(0, remaining.current - dt))
-      if (remaining.current <= 0) return advanceRef.current()
+      const left = Math.max(0, (clock.get() ?? 0) - dt)
+      clock.set(left)
+      if (left <= 0) return advanceRef.current()
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [timerState])
+  }, [timerState, clock])
 
   const onPlay = () => {
     if (swap) return
@@ -165,11 +256,42 @@ export function DMDisplay() {
         a.player.id - b.player.id,
     )
   // Speech and Betrayal are judged during the player's own group's turn; Interruptions
-  // during the other groups' turns.
+  // during the other groups' turns. Once every group has spoken they are all active again, so the
+  // DM sees every corruption when asked whether they're all marked (they were in Inactive).
+  const debateOver = groupIndex >= groups.length
   const isActive = ({ player, corruption }: ObjectiveEntry) =>
-    corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId
+    debateOver || (corruption.type === 'Interruption' ? player.groupId !== currentGroupId : player.groupId === currentGroupId)
   const active = entries.filter(isActive)
   const inactive = entries.filter((e) => !isActive(e))
+
+  // The Objectives box ends under the shown panel's content (Unity: a fixed 1949, a screen's
+  // height of empty scroll under a short list), and the scroll there clears the Next button. It
+  // clips what hangs below it (the other panels, the fixed-size frames). While panels slide it
+  // fits the tallest; switched to a shorter one while scrolled down, it keeps what's in view and
+  // only gives up the part below the view.
+  const bottomPad = Math.max(300, height / 2 + NEXT_Y + NEXT_H / 2 + 40)
+  const sliding = trackX !== TRACK_OFFSET[tab]
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const objectivesRef = useRef<HTMLDivElement>(null)
+  const [objectivesH, setObjectivesH] = useState(OBJECTIVES_H)
+  useLayoutEffect(() => {
+    const box = objectivesRef.current
+    const scroller = scrollRef.current
+    if (!box || !scroller) return
+    const shown = [...box.querySelectorAll<HTMLElement>(sliding ? '[data-panel-content]' : `[data-panel="${tab}"] [data-panel-content]`)]
+    const fit = () => {
+      if (!box.offsetWidth || !shown.length) return
+      // Canvas units per measured px, whatever the zoom.
+      const unit = OBJECTIVES_W / box.offsetWidth
+      const wanted = PANEL_TOP + Math.max(...shown.map((c) => c.offsetHeight)) * unit + PANEL_SLACK
+      const inView = (scroller.scrollTop + scroller.clientHeight - box.offsetTop) * unit - bottomPad
+      setObjectivesH(Math.max(wanted, inView))
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    for (const c of shown) observer.observe(c)
+    return () => observer.disconnect()
+  }, [tab, sliding, corruptionsOn, bottomPad])
 
   // ---------------------------------------------------------------- end of the debate
 
@@ -217,20 +339,24 @@ export function DMDisplay() {
   const playersOf = (groupId: number) => M.playersInGroup(game, groupId)
   const current = groups[groupIndex]
   const incoming = swap?.to != null ? groups[swap.to] : undefined
-  const u = swap?.t ?? 0
-  // Outgoing tape: pops up out of the well, then is pulled off to the left.
-  const lift = easeOutBack(clamp01(u / 0.28))
-  const exit = easeInCubic(clamp01((u - 0.22) / 0.4))
-  // Incoming tape: slides in from the right held above the well, then drops into it.
-  const enter = easeOutCubic(clamp01((u - 0.4) / 0.38))
-  const drop = easeInCubic(clamp01((u - 0.8) / 0.2))
 
   return (
     <Screen>
-      <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
-        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300, spacing 40, upper centre. */}
-        {/* overflowX clip = the Viewport mask: the wide Objectives row can't widen the scroll area. */}
-        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 150, paddingBottom: 300, gap: 40, overflowX: 'clip' }}>
+      <div ref={scrollRef} className="scroll-y" style={{ position: 'absolute', top: 0, bottom: 0, left: -band, right: -band }}>
+        {/* Content: VerticalLayoutGroup padding top 150 / bottom 300 (more where the Next button
+            needs it), spacing 40, upper centre; padded back to the canvas from the side bands.
+            overflowX clip: the wide Objectives row can't widen the scroll area. */}
+        <div
+          style={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            padding: `150px ${band}px ${bottomPad}px`,
+            gap: 40,
+            overflowX: 'clip',
+          }}
+        >
           {/* Header at scale 0.7 (layout uses the scaled height). */}
           <Rect flow size={[1393.93 * 0.7, 206.03 * 0.7]}>
             <Rect size={[1393.93, 206.03]} scale={0.7}>
@@ -284,68 +410,48 @@ export function DMDisplay() {
             ref={deckRef}
             flow
             size={[DECK_W, DECK_H]}
-            time={timerState === 'AllGroupsDone' && !swap ? '--:--' : time}
-            seconds={remaining.current}
+            clock={clock}
             state={timerState}
             onPlay={onPlay}
             onStop={onStop}
             onPause={onPause}
           >
             {current && (
-              <TapeInWell
-                key={current.id}
-                group={current}
-                players={playersOf(current.id)}
-                spinning={timerState === 'Running'}
-                x={-SWAP_DISTANCE * exit}
-                lift={swap ? lift : 0}
-                rot={-10 * exit}
-              />
+              <TapeInWell key={current.id} ref={currentRef} group={current} players={playersOf(current.id)} spinning={timerState === 'Running'} />
             )}
-            {incoming && (
-              <TapeInWell
-                key={incoming.id}
-                group={incoming}
-                players={playersOf(incoming.id)}
-                spinning={false}
-                x={SWAP_DISTANCE * (1 - enter)}
-                lift={1 - drop}
-                rot={8 * (1 - enter)}
-              />
-            )}
+            {incoming && <TapeInWell key={incoming.id} ref={incomingRef} group={incoming} players={playersOf(incoming.id)} spinning={false} />}
             {timerState === 'AllGroupsDone' && (
-              <Text
-                a={STRETCH}
-                fontSize={70}
-                color="#9E9E9EFF"
-                margin={[60, 0, 60, 0]}
-                style={{ opacity: swap ? clamp01((u - 0.6) / 0.4) : 1 }}
-              >
-                {t('DM_all_groups_done')}
-              </Text>
+              <div ref={doneRef} style={{ position: 'absolute', inset: 0 }}>
+                <Text a={STRETCH} fontSize={70} color="#9E9E9EFF" margin={[60, 0, 60, 0]}>
+                  {t('DM_all_groups_done')}
+                </Text>
+              </div>
             )}
           </CassetteDeck>
 
           <TapeRack groups={groups} current={swap ? (swap.to ?? groups.length) : groupIndex} />
 
-          {/* Objectives: wider than the viewport; the off-screen panels are clipped by it.
-              Hidden entirely (with accusations) when Corruptions are off. */}
+          {/* Objectives: wider than the viewport; the off-screen panels are clipped to the canvas
+              (the Viewport mask), not shown in the side bands. Hidden entirely (with accusations)
+              when Corruptions are off. */}
           {corruptionsOn && (
-            <Rect flow size={[1564, 1949.27]}>
+            <div style={{ width, flex: 'none', display: 'flex', justifyContent: 'center', overflowX: 'clip' }}>
+            <Rect ref={objectivesRef} flow size={[OBJECTIVES_W, objectivesH]} style={{ overflow: 'clip' }}>
               <ObjectiveTabs a={[0, 1, 0, 1]} pos={[782, -118.21]} size={[865.48, 216.42]} selected={tab} onTabChange={setTab} />
               <Rect a={[0, 1, 0, 1]} pos={[782, -1119]} size={[981, 1700]}>
                 <Rect a={STRETCH} pos={[trackX, 0]}>
-                  <AccusationPanel a={[0, 1, 0, 1]} pos={[-535, -686]} size={[800, 1400]} />
-                  <ObjectiveColumn x={465} entries={active} showEmptyCard />
-                  <ObjectiveColumn x={1465} entries={inactive} />
+                  <AccusationPanel a={[0, 1, 0, 1]} pos={[-535, -686]} size={[800, 1400]} data-panel="Accusation" />
+                  <ObjectiveColumn x={465} entries={active} showEmptyCard data-panel="Active" />
+                  <ObjectiveColumn x={1465} entries={inactive} data-panel="Inactive" />
                 </Rect>
               </Rect>
             </Rect>
+            </div>
           )}
         </div>
       </div>
 
-      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, -750]} size={[750, 200]} label={t('Next')} onClick={onNext} />}
+      {timerState === 'AllGroupsDone' && !swap && <Button3D pos={[0, NEXT_Y]} size={[750, NEXT_H]} label={t('Next')} onClick={onNext} />}
       {checking && (
         <ConfirmDialog
           message={t('Corruptions_check')}
@@ -363,10 +469,16 @@ export function DMDisplay() {
 }
 
 /** Active / Inactive Objectives container: VerticalLayoutGroup, spacing 50, upper centre. */
-function ObjectiveColumn({ x, entries, showEmptyCard }: { x: number; entries: ObjectiveEntry[]; showEmptyCard?: boolean }) {
+function ObjectiveColumn({ x, entries, showEmptyCard, 'data-panel': panel }: {
+  x: number
+  entries: ObjectiveEntry[]
+  showEmptyCard?: boolean
+  'data-panel': ObjectiveTab
+}) {
   return (
-    <Rect a={[0, 1, 0, 1]} pos={[x, -361]} size={[800, 750]}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 50 }}>
+    <Rect a={[0, 1, 0, 1]} pos={[x, -361]} size={[800, 750]} data-panel={panel}>
+      {/* As tall as its cards (the Objectives box is measured to it). */}
+      <div data-panel-content style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 50 }}>
         {entries.map((e) => (
           <ObjectiveCard key={e.player.id} player={e.player} corruption={e.corruption} />
         ))}
@@ -376,16 +488,16 @@ function ObjectiveColumn({ x, entries, showEmptyCard }: { x: number; entries: Ob
   )
 }
 
-/** A tape laid in the deck's well: x/rot move it, lift (0–1) holds it up off the well. */
-function TapeInWell({ x, lift, rot, ...tape }: Omit<CassetteProps, 'pos' | 'size'> & { x: number; lift: number; rot: number }) {
+/**
+ * A tape laid in the deck's well, over the shadow it casts when lifted out (hidden at rest). The
+ * swap moves it and fades the shadow in; the shadow is drawn once, so only opacity and transforms
+ * change while it moves (an animated drop-shadow filter redrew the whole tape every frame).
+ */
+const TapeInWell = forwardRef<HTMLDivElement, Omit<CassetteProps, keyof RectProps>>(function TapeInWell(tape, ref) {
   return (
-    <Cassette
-      {...tape}
-      pos={[x, LIFT * lift]}
-      size={[CASSETTE_W, CASSETTE_H]}
-      rot={rot}
-      scale={1 + 0.04 * lift}
-      style={{ filter: lift > 0 ? `drop-shadow(0 ${8 + 30 * lift}px ${6 + 16 * lift}px rgba(0, 0, 0, ${0.25 + 0.15 * lift}))` : undefined }}
-    />
+    <Rect ref={ref} size={[CASSETTE_W, CASSETTE_H]}>
+      <div data-shadow style={{ position: 'absolute', inset: 0, borderRadius: 56, boxShadow: '0 38px 22px rgba(0, 0, 0, 0.4)', opacity: 0 }} />
+      <Cassette {...tape} a={STRETCH} />
+    </Rect>
   )
-}
+})

@@ -34,13 +34,46 @@ export interface TopicChoice {
   shufflesRemaining: number
 }
 
-/** Menu → Settings toggles. Not in Unity; they persist across games. */
+/** Menu → Settings. Not in Unity; they persist across games (not across app launches). */
 export interface Settings {
+  /** A plain debate, as in a debate club: holds Metrics, Corruptions, Team Voting and Topic Rotation off. */
+  morfis: boolean
   metrics: boolean
   corruptions: boolean
+  /** The teams rank each other after the debate. Off, only the DM votes. */
+  teamVoting: boolean
+  /** A new topic every round. Off, the first round's topic (and each team's side) carries on. */
+  topicRotation: boolean
   dmShuffle: boolean
+  rounds: number
+  /** Each team's turn on the DM screen's timer. */
+  timerMinutes: number
 }
-export type SettingKey = keyof Settings
+/** The on/off settings. */
+export type SettingKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
+/** The settings counted up and down. */
+export type CountKey = 'rounds' | 'timerMinutes'
+
+export const DEFAULT_SETTINGS: Settings = {
+  morfis: false,
+  metrics: true,
+  corruptions: true,
+  teamVoting: true,
+  topicRotation: true,
+  dmShuffle: false,
+  rounds: 3,
+  timerMinutes: 1,
+}
+export const COUNT_RANGE: Record<CountKey, readonly [number, number]> = { rounds: [1, 5], timerMinutes: [1, 5] }
+/** What Morfís holds off. */
+export const MORFIS_OFF: readonly SettingKey[] = ['metrics', 'corruptions', 'teamVoting', 'topicRotation']
+
+/** Whether a rule is in force. Morfís holds its four off; their own values come back when it is turned off. */
+export const isOn = (s: Settings, key: SettingKey) => s[key] && !(s.morfis && MORFIS_OFF.includes(key))
+
+/** Topic Rotation off, after the first round: the topic and the teams' sides carry on, and no screen picks them again. */
+export const keepsTopic = (s: { settings: Settings; game: M.GameData }) =>
+  s.game.currentRound > 1 && !isOn(s.settings, 'topicRotation')
 
 /** True when every team in the layout has at most one player (required for DM Shuffle). */
 export const isSoloLayout = (layout: GroupsLayout | null) => !layout || layout.groups.every((g) => g.playerIds.length <= 1)
@@ -79,6 +112,10 @@ interface Store {
   votingGroupOrder: number[]
   votingGroupIndex: number
   isDMMetricVoting: boolean
+  /** The DM's metric vote: 2 picks (one per metric), or 3 with Best Overall (Team Voting off, 4+ teams). */
+  dmMetricSlots: 2 | 3
+  /** The DM ranks the teams, as a team would (Team Voting off, or two teams, with Metrics off). */
+  isDMRankVoting: boolean
   /** Every group has debated this round: the DM screen reopens finished (back from Accusations). */
   debateDone: boolean
   transition: Transition | null
@@ -88,8 +125,10 @@ interface Store {
   setBgColor: (color: string) => void
   setLanguage: (l: Language) => void
   setGameMode: (m: GameMode) => void
-  /** Returns false when the change is refused (locked, or DM Shuffle with a multi-player team). */
+  /** Returns false when the change is refused (locked, held off by Morfís, or DM Shuffle with a multi-player team). */
   setSetting: (key: SettingKey, on: boolean) => boolean
+  /** Clamped to COUNT_RANGE; refused (false) while locked. */
+  setCount: (key: CountKey, value: number) => boolean
   /** Escape hatch for screens that mutate game data directly (always via model.ts helpers). */
   update: (fn: (g: M.GameData) => void) => void
 
@@ -114,6 +153,8 @@ interface Store {
   startVotingSequence: () => void
   submitGroupBallot: (rankedGroupIds: number[]) => void
   submitMetricBallot: (slotGroupIds: number[]) => void
+  /** The DM's ranking of the teams (slot 1, 2, 3), scored like the teams' votes. */
+  submitDMRankBallot: (rankedGroupIds: number[]) => void
   playTransition: (text: string, kind: Transition['kind'], action: () => void) => void
   endTransition: () => void
   startNextRound: () => void
@@ -149,18 +190,35 @@ export const useGame = create<Store>()(
       return g.players[M.dmId(g)]
     }
 
-    const startDMMetricVote = () => {
+    /**
+     * The DM's vote. `handOff`: after the teams' votes the phone goes back to the DM; straight from
+     * the DM screen or the objections the DM already has it (Unity handed it over regardless).
+     */
+    const startDMVote = (kind: 'metrics' | 'rank', handOff: boolean) => {
+      // Team Voting off with 4+ teams: two picks would leave most teams without points, so the
+      // DM also picks the Best Overall.
+      const slots = !isOn(get().settings, 'teamVoting') && M.groupList(get().game).length > 3 ? 3 : 2
       set((s) => {
-        s.isDMMetricVoting = true
+        s.isDMMetricVoting = kind === 'metrics'
+        s.isDMRankVoting = kind === 'rank'
+        s.dmMetricSlots = slots
       })
-      get().startMutex(dmPlayer().name, 'I am ', 'Voting')
+      if (handOff) get().startMutex(dmPlayer().name, 'I am ', 'Voting')
+      else get().setScreen('Voting')
     }
+    /** Votes are worth double with Corruptions off: they are all there is to score. */
+    const voteScale = () => (isOn(get().settings, 'corruptions') ? 1 : 2)
 
     /** Corruptions off: nobody is dealt a corruption. */
     const dealCorruptions = (s: Store) => {
-      if (s.settings.corruptions) M.assignCorruptionsToPlayers(s.game)
+      if (isOn(s.settings, 'corruptions')) M.assignCorruptionsToPlayers(s.game)
       else M.clearPlayerCorruptions(s.game)
     }
+
+    /** The screen a round opens on after Topic Selection (or instead of it, when the topic carries on). */
+    const afterTopic = (): Screen => (isOn(get().settings, 'metrics') ? 'MetricSelection' : 'AssignPositions')
+    /** Whether the teams vote this round: they do unless Team Voting is off, or there are only two (they'd only vote for each other). */
+    const teamsVote = () => isOn(get().settings, 'teamVoting') && M.groupList(get().game).length > 2
 
     return {
       screen: 'LocalVsOnline',
@@ -172,7 +230,7 @@ export const useGame = create<Store>()(
       gameMode: 'Local',
       ownedPacks: ['Default'],
       game: M.createGameData(loadTopics(), loadCorruptions()),
-      settings: { metrics: true, corruptions: true, dmShuffle: false },
+      settings: { ...DEFAULT_SETTINGS },
       settingsLocked: false,
 
       nextPlayerId: 0,
@@ -184,6 +242,8 @@ export const useGame = create<Store>()(
       votingGroupOrder: [],
       votingGroupIndex: 0,
       isDMMetricVoting: false,
+      dmMetricSlots: 2,
+      isDMRankVoting: false,
       debateDone: false,
       transition: null,
 
@@ -194,17 +254,24 @@ export const useGame = create<Store>()(
           s.screenVisit++
           s.navKind = kind
           // The final scoreboard ends the game: settings may change again.
-          if (screen === 'Scoreboard' && M.isGameOver(s.game)) s.settingsLocked = false
+          if (screen === 'Scoreboard' && M.isGameOver(s.game, s.settings.rounds)) s.settingsLocked = false
         }),
       setMenuOpen: (open) => set((s) => void (s.menuOpen = open)),
       setBgColor: (bgColor) => set((s) => void (s.bgColor = bgColor)),
       setLanguage: (language) => set((s) => void (s.language = language)),
       setGameMode: (gameMode) => set((s) => void (s.gameMode = gameMode)),
       setSetting: (key, on) => {
-        const { settingsLocked, groupsLayout } = get()
+        const { settingsLocked, groupsLayout, settings } = get()
         if (settingsLocked) return false
+        if (settings.morfis && MORFIS_OFF.includes(key)) return false
         if (key === 'dmShuffle' && on && !isSoloLayout(groupsLayout)) return false
         set((s) => void (s.settings[key] = on))
+        return true
+      },
+      setCount: (key, value) => {
+        if (get().settingsLocked) return false
+        const [min, max] = COUNT_RANGE[key]
+        set((s) => void (s.settings[key] = Math.min(max, Math.max(min, Math.round(value)))))
         return true
       },
       update: (fn) => set((s) => fn(s.game)),
@@ -235,6 +302,7 @@ export const useGame = create<Store>()(
           const g = s.game
           M.clearAllGroups(g)
           g.dmIdOverride = layout.dmPlayerId
+          g.dmHistory = [layout.dmPlayerId]
           layout.groups.forEach((grp, i) => {
             const group = M.createGroup(g, names[i])
             for (const pid of grp.playerIds) g.players[pid].groupId = group.id
@@ -270,7 +338,7 @@ export const useGame = create<Store>()(
         const topic = t.versusSelected ? t.versus : t.scenario
         if (!topic) return
         set((s) => void (s.game.currentTopic = topic))
-        get().setScreen(get().settings.metrics ? 'MetricSelection' : 'AssignPositions')
+        get().setScreen(afterTopic())
       },
 
       setMetrics: (metrics) => set((s) => void (s.game.selectedMetrics = metrics)),
@@ -287,14 +355,15 @@ export const useGame = create<Store>()(
       startCorruptionSequence: () => {
         const g = get().game
         // Corruptions off: no handout, straight to the DM.
-        const order = get().settings.corruptions ? M.nonDmPlayers(g).map((p) => p.id) : []
+        const order = isOn(get().settings, 'corruptions') ? M.nonDmPlayers(g).map((p) => p.id) : []
         set((s) => {
           s.corruptionOrder = order
           s.corruptionIndex = 0
           s.debateDone = false
         })
         if (order.length) get().startMutex(g.players[order[0]].name, 'I am ', 'CorruptionDisplay')
-        else get().startMutex(dmPlayer().name, 'I am ', 'DMDisplay')
+        // Corruptions off: the DM, who just assigned the positions, keeps the phone.
+        else get().setScreen('DMDisplay')
       },
       advanceCorruptionSequence: () => {
         set((s) => void s.corruptionIndex++)
@@ -315,11 +384,12 @@ export const useGame = create<Store>()(
           s.votingGroupOrder = groups.map((g) => g.id)
           s.votingGroupIndex = 0
           s.isDMMetricVoting = false
+          s.isDMRankVoting = false
         })
-        // Two teams would only vote for each other, so skip straight to the DM's vote
-        // (or, with Metrics off, to the scoreboard: there is no vote left to cast).
-        if (groups.length <= 2) return get().settings.metrics ? startDMMetricVote() : get().setScreen('Scoreboard')
-        get().startMutex(groups[0].name, groupPrefix(get().game, groups[0].id), 'Voting')
+        if (teamsVote()) return get().startMutex(groups[0].name, groupPrefix(get().game, groups[0].id), 'Voting')
+        // Only the DM votes: on the metrics, or with Metrics off, ranking the teams as they would
+        // have. The DM is holding the phone (the debate or the objections just ended).
+        startDMVote(isOn(get().settings, 'metrics') ? 'metrics' : 'rank', false)
       },
 
       /** VotingController.Next in group mode, then GameManager.AdvanceVotingSequence. */
@@ -333,13 +403,24 @@ export const useGame = create<Store>()(
           const groupId = votingGroupOrder[votingGroupIndex]
           get().startMutex(game.groups[groupId].name, groupPrefix(game, groupId), 'Voting')
         } else {
-          set((s) => M.finalizeGroupVoting(s.game))
-          if (get().settings.metrics) startDMMetricVote()
+          const scale = voteScale()
+          set((s) => M.finalizeGroupVoting(s.game, scale))
+          if (isOn(get().settings, 'metrics')) startDMVote('metrics', true)
           else get().setScreen('Scoreboard')
         }
       },
       submitMetricBallot: (slotGroupIds) => {
-        set((s) => M.applyMetricBallot(s.game, slotGroupIds))
+        const doubled = !teamsVote()
+        const scale = voteScale()
+        set((s) => M.applyMetricBallot(s.game, slotGroupIds, doubled, scale))
+        get().setScreen('Scoreboard')
+      },
+      submitDMRankBallot: (ranked) => {
+        const scale = voteScale()
+        set((s) => {
+          M.applyGroupBallot(s.game, ranked)
+          M.finalizeGroupVoting(s.game, scale)
+        })
         get().setScreen('Scoreboard')
       },
 
@@ -348,7 +429,7 @@ export const useGame = create<Store>()(
 
       startNextRound: () => {
         const g = get().game
-        if (g.currentRound < CONFIG.totalRounds) {
+        if (g.currentRound < get().settings.rounds) {
           set((s) => {
             M.commitRoundScores(s.game)
             s.game.currentRound++
@@ -360,9 +441,11 @@ export const useGame = create<Store>()(
             }
             dealCorruptions(s)
           })
+          // With Topic Rotation off the topic carries on, so the round opens past Topic Selection.
+          const first = keepsTopic(get()) ? afterTopic() : 'TopicSelection'
           // A new DM has to be handed the phone first.
-          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', 'TopicSelection', 'nextRound')
-          else get().setScreen('TopicSelection', 'nextRound')
+          if (get().settings.dmShuffle) get().startMutex(dmPlayer().name, 'I am ', first, 'nextRound')
+          else get().setScreen(first, 'nextRound')
         } else {
           get().setScreen('Scoreboard', 'nextRound')
         }

@@ -1,8 +1,8 @@
 // Tunables copied from the Unity scene's Inspector values (not the C# defaults).
 
+// The round count and the debate timer are menu settings now (store.ts DEFAULT_SETTINGS); the game
+// no longer ends early at 500 points (Unity: 3 rounds or 500, whichever came first).
 export const CONFIG = {
-  totalRounds: 3,
-  winScoreThreshold: 500,
   minPlayers: 3,
   maxPlayers: 8,
   maxNameLength: 12,
@@ -16,7 +16,4 @@ export const CONFIG = {
 
   // AccusationController
   incorrectPenalty: 20,
-
-  // DMDisplayController
-  timerDuration: 60,
 } as const

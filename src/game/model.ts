@@ -24,6 +24,8 @@ export interface GameData {
 
   selectedMetrics: Metric[]
   currentRound: number
+  /** Every DM this game, in order (DM Shuffle picks someone who has been DM the fewest times). */
+  dmHistory: number[]
 }
 
 export function createGameData(topics: Topic[], corruptions: Corruption[]): GameData {
@@ -41,6 +43,7 @@ export function createGameData(topics: Topic[], corruptions: Corruption[]): Game
     completedCorruptionIds: [],
     selectedMetrics: [],
     currentRound: 1,
+    dmHistory: [],
   }
 }
 
@@ -87,6 +90,7 @@ export function createGroup(g: GameData, name: string): Group {
     voteScore: 0,
     metric1Score: 0,
     metric2Score: 0,
+    metric3Score: 0,
     position: 'For',
     votingPhasePoints: 0,
   }
@@ -98,6 +102,7 @@ export function clearAllGroups(g: GameData) {
   g.groups = {}
   g.nextGroupId = 0
   g.dmIdOverride = -1
+  g.dmHistory = []
   for (const p of Object.values(g.players)) p.groupId = -1
 }
 
@@ -127,25 +132,25 @@ export function addPenaltyScore(g: GameData, playerId: number, amount: number) {
 
 const groupScoreOf = (g: GameData, p: Player) => g.groups[p.groupId]?.score ?? 0
 
-/** oldScore + group round score + personal round net — what the Scoreboard animates to. */
-export const playerGameTotal = (g: GameData, p: Player) => p.oldScore + groupScoreOf(g, p) + p.score
-
-export function hasAnyPlayerReachedScore(g: GameData, threshold: number) {
-  return nonDmPlayers(g).some((p) => playerGameTotal(g, p) >= threshold)
-}
+/**
+ * oldScore + group round score + personal round net — what the Scoreboard animates to. Never below
+ * zero (not in Unity): a penalty can take a player's points away, not put them in debt.
+ */
+export const playerGameTotal = (g: GameData, p: Player) => Math.max(0, p.oldScore + groupScoreOf(g, p) + p.score)
 
 function resetGroupRound(group: Group) {
   group.score = 0
   group.voteScore = 0
   group.metric1Score = 0
   group.metric2Score = 0
+  group.metric3Score = 0
   group.votingPhasePoints = 0
 }
 
-/** Folds this round's net into oldScore and zeroes every per-round counter. */
+/** Folds this round's net into oldScore (never below zero) and zeroes every per-round counter. */
 export function commitRoundScores(g: GameData) {
   for (const p of Object.values(g.players)) {
-    p.oldScore += groupScoreOf(g, p) + p.score
+    p.oldScore = playerGameTotal(g, p)
     p.score = 0
     p.roundCorruptionScore = 0
     p.stolenScore = 0
@@ -172,8 +177,8 @@ export function resetAccusations(g: GameData) {
   }
 }
 
-export const isGameOver = (g: GameData) =>
-  g.currentRound >= CONFIG.totalRounds || hasAnyPlayerReachedScore(g, CONFIG.winScoreThreshold)
+/** The game lasts a fixed number of rounds (a menu setting); nobody wins early (Unity stopped at 500 points). */
+export const isGameOver = (g: GameData, rounds: number) => g.currentRound >= rounds
 
 // ---------------------------------------------------------------- topics
 
@@ -321,14 +326,19 @@ export function applyGroupBallot(g: GameData, rankedGroupIds: number[]) {
   })
 }
 
-/** DM's metric ballot: groupId for metric slot 1 and 2 (may be the same group). */
-export function applyMetricBallot(g: GameData, slotGroupIds: number[]) {
-  const award = groupList(g).length <= 2 ? CONFIG.metricPoints * 2 : CONFIG.metricPoints
+/**
+ * DM's metric ballot: groupId for metric slot 1, 2 and (Team Voting off, 4+ teams) the third pick,
+ * Best Overall; the same group may fill several. Metrics are worth double when the teams cast no
+ * votes (two teams, or Team Voting off): they're the only points. `scale` multiplies every vote's
+ * points (2 with Corruptions off, when votes are all there is to score).
+ */
+export function applyMetricBallot(g: GameData, slotGroupIds: number[], doubled = groupList(g).length <= 2, scale = 1) {
+  const award = CONFIG.metricPoints * (doubled ? 2 : 1) * scale
+  const fields = ['metric1Score', 'metric2Score', 'metric3Score'] as const
   slotGroupIds.forEach((id, i) => {
     const group = g.groups[id]
-    if (!group) return
-    if (i === 0) group.metric1Score += award
-    else group.metric2Score += award
+    if (!group || i >= fields.length) return
+    group[fields[i]] += award
     group.score += award
   })
 }
@@ -347,35 +357,42 @@ function groupHasCompletedVoteKillingBetrayal(g: GameData, groupId: number) {
   })
 }
 
-/** Ranks groups by accumulated ballot points and awards final placement points. */
-export function finalizeGroupVoting(g: GameData) {
+/**
+ * Ranks groups by accumulated ballot points and awards final placement points: 75 for the winner
+ * of two, 75 / 50 for three, 100 / 75 / 50 for more. Tied groups share a place and each get its
+ * full points, the next group taking the place after them (Unity broke ties by group order). A
+ * group nobody voted for (or whose betrayal took its votes) gets no placement. `scale` multiplies
+ * the points (2 with Corruptions off).
+ */
+export function finalizeGroupVoting(g: GameData, scale = 1) {
   for (const group of Object.values(g.groups))
     if (groupHasCompletedVoteKillingBetrayal(g, group.id)) group.votingPhasePoints = 0
 
-  // Stable sort by descending points, matching LINQ OrderByDescending over insertion order.
-  const ranked = Object.values(g.groups)
-    .map((group, i) => ({ group, i }))
-    .sort((a, b) => b.group.votingPhasePoints - a.group.votingPhasePoints || a.i - b.i)
-    .map((x) => x.group)
-
+  const groups = Object.values(g.groups)
   const [first, second, third] = CONFIG.finalPlacePoints
-  if (ranked.length === 2) {
-    awardVotePoints(ranked[0], second)
-  } else if (ranked.length === 3) {
-    awardVotePoints(ranked[0], second)
-    awardVotePoints(ranked[1], third)
-  } else {
-    ;[first, second, third].forEach((pts, i) => ranked[i] && awardVotePoints(ranked[i], pts))
+  const table = groups.length === 2 ? [second] : groups.length === 3 ? [second, third] : [first, second, third]
+  for (const group of groups) {
+    if (group.votingPhasePoints <= 0) continue
+    // Competition ranking: one place behind every group with more points.
+    const place = groups.filter((o) => o.votingPhasePoints > group.votingPhasePoints).length
+    if (place < table.length) awardVotePoints(group, table[place] * scale)
   }
-  for (const group of Object.values(g.groups)) group.votingPhasePoints = 0
+  for (const group of groups) group.votingPhasePoints = 0
 }
 
 // ---------------------------------------------------------------- DM shuffle
 
-/** Random new DM for DM Shuffle: any player other than the current DM. */
+/**
+ * New DM for DM Shuffle: a random player other than the current DM, among those who have been DM
+ * the fewest times this game, so nobody is DM twice until everyone has been DM once.
+ */
 export function pickNextDm(g: GameData, rng: Rng = Math.random): number {
   const candidates = nonDmPlayers(g)
-  return candidates.length ? candidates[Math.floor(rng() * candidates.length)].id : dmId(g)
+  if (!candidates.length) return dmId(g)
+  const turns = (id: number) => g.dmHistory.filter((x) => x === id).length
+  const fewest = Math.min(...candidates.map((p) => turns(p.id)))
+  const pool = candidates.filter((p) => turns(p.id) === fewest)
+  return pool[Math.floor(rng() * pool.length)].id
 }
 
 /**
@@ -394,6 +411,7 @@ export function swapDm(g: GameData, newDmId: number) {
   }
   next.groupId = -1
   g.dmIdOverride = newDmId
+  g.dmHistory.push(newDmId)
 }
 
 /** Corruptions off: nobody holds a corruption. */

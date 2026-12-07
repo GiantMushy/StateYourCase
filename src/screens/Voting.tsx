@@ -1,8 +1,10 @@
 // "Cast your Votes" (Unity VotingController). Group phase: the voting group ranks the
-// other groups into slots 1/2/3. DM phase: the DM picks a group for each of the two
-// selected metrics; the same group may fill both slots, via a clone that appears at the
-// card's grid home whenever an original enters a slot. Cards are clicked (grid <-> first
-// free slot) or dragged onto slots / the grid. Slot bookkeeping lives in voting/ballot.ts.
+// other groups into slots 1/2/3. When only the DM votes with Metrics off (Team Voting off, or
+// two teams; not in Unity), the DM ranks every group the same way. DM phase: the DM picks a
+// group for each of the two selected metrics (and, with Team Voting off and 4+ teams, a third
+// pick: Best Overall); the same group may fill several slots, via clones that appear at the
+// card's grid home. Cards are clicked (grid <-> first free slot) or dragged onto slots / the
+// grid. Slot bookkeeping lives in voting/ballot.ts.
 import { produce } from 'immer'
 import { useRef, useState, type PointerEvent } from 'react'
 import * as M from '../game/model'
@@ -28,6 +30,17 @@ const CARD_SCALE = 0.6
 const SLOT_POS: V2[] = [[166, 311], [166, 127], [166, -56]]
 /** Grid homes of the six "Group N" buttons; holes stay when a card leaves. */
 const HOME_POS: V2[] = [[-210, -312], [223, -312], [-210, -463], [223, -463], [-206, -614], [224, -611]]
+/**
+ * Seven groups (eight players, all solo, voted on by the DM; Unity had six buttons and left the
+ * seventh out): four rows, a little closer and higher so the last clears Next, the seventh alone
+ * in the middle.
+ */
+const HOME_POS_7: V2[] = [[-210, -230], [223, -230], [-210, -368], [223, -368], [-206, -506], [224, -506], [7, -644]]
+/** The transparent grid drop area, for six and for seven cards. */
+const GRID_AREA: Record<6 | 7, { pos: V2; size: V2 }> = {
+  6: { pos: [10.81, -470.24], size: [885.63, 496.48] },
+  7: { pos: [10.81, -437], size: [885.63, 560] },
+}
 /** Per-button scene values (clones copy their original's). Group 1's image is authored slightly grey. */
 const CAPTION_MARGINS: (readonly [number, number, number, number])[] = [
   [17.38, 0, 24.332, 0],
@@ -36,8 +49,11 @@ const CAPTION_MARGINS: (readonly [number, number, number, number])[] = [
   [24.332, 0, 34.76, 0],
   [24.332, 0, 27.808, 0],
   [24.332, 0, 27.808, 0],
+  [24.332, 0, 27.808, 0],
 ]
-const CARD_COLORS = ['#F5F5F5FF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF']
+const CARD_COLORS = ['#F5F5F5FF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF']
+/** Where each of the DM's labels sits (beside slots 1, 2 and 3). */
+const LABEL_Y = [312, 128, -56]
 /** VotingDragHandler.DisplacedTint and VotingSlotDropTarget.SlotHoverTint. */
 const DISPLACED_TINT = '#D1D1D1FF'
 /** Default ColorTint block on the card buttons. */
@@ -68,14 +84,13 @@ function metricRows(width: number, labelWidth: number) {
 }
 
 /**
- * Metric name beside a DM slot, in the lettering of Unity's English-only word art ("Comedy",
- * "Creative", …), so it follows the language. Unity squeezed whichever word was chosen into a
- * fixed per-slot box (stretching it); here every word has the same letter size unless it has to
- * shrink to fit (see `metricRows`).
+ * Metric name (or Best Overall) beside a DM slot, in the lettering of Unity's English-only word art
+ * ("Comedy", "Creative", …), so it follows the language. Unity squeezed whichever word was chosen
+ * into a fixed per-slot box (stretching it); here every word has the same letter size unless it
+ * has to shrink to fit (see `metricRows`).
  */
-function MetricLabel({ metric, x, y, maxWidth, onMeasure }: { metric: Metric; x: number; y: number; maxWidth: number; onMeasure: (w: number) => void }) {
-  const t = useT()
-  return <ScriptLabel text={t(METRIC_NAMES[metric])} pos={[x, y]} maxWidth={maxWidth} onMeasure={onMeasure} />
+function MetricLabel({ text, x, y, maxWidth, onMeasure }: { text: string; x: number; y: number; maxWidth: number; onMeasure: (w: number) => void }) {
+  return <ScriptLabel text={text} pos={[x, y]} maxWidth={maxWidth} onMeasure={onMeasure} />
 }
 
 /** Card visuals: background (the ColorTint target), caption, then the border on top. */
@@ -156,18 +171,24 @@ export function Voting() {
   const t = useT()
   const game = useGame((s) => s.game)
   const isDM = useGame((s) => s.isDMMetricVoting)
+  const dmSlots = useGame((s) => s.dmMetricSlots)
+  const dmRanks = useGame((s) => s.isDMRankVoting)
   const votingGroupId = useGame((s) => s.votingGroupOrder[s.votingGroupIndex])
   const submitGroupBallot = useGame((s) => s.submitGroupBallot)
   const submitMetricBallot = useGame((s) => s.submitMetricBallot)
+  const submitDMRankBallot = useGame((s) => s.submitDMRankBallot)
   const header = useLocalized('Cast your Votes', 'Greiddu atkvæðið þitt')
 
-  // SetupUI (OnEnable): groups by id, minus the voting group itself, at most six buttons.
+  // SetupUI (OnEnable): groups by id, minus the voting group itself (the DM votes on them all), at
+  // most seven buttons.
   const [choices] = useState(() =>
     M.groupList(game)
-      .filter((g) => isDM || g.id !== votingGroupId)
-      .slice(0, HOME_POS.length),
+      .filter((g) => isDM || dmRanks || g.id !== votingGroupId)
+      .slice(0, HOME_POS_7.length),
   )
-  const [ballot, setBallot] = useState<Ballot>(() => createBallot(choices.length, isDM))
+  const homes = choices.length > HOME_POS.length ? HOME_POS_7 : HOME_POS
+  const gridArea = GRID_AREA[choices.length > HOME_POS.length ? 7 : 6]
+  const [ballot, setBallot] = useState<Ballot>(() => createBallot(choices.length, isDM, dmSlots))
   const [drag, setDrag] = useState<{ key: string; x: number; y: number } | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -194,13 +215,17 @@ export function Voting() {
       .filter((c): c is Card => !!c)
       .map((c) => choices[c.group].id)
     if (isDM) submitMetricBallot(ids)
+    else if (dmRanks) submitDMRankBallot(ids)
     else submitGroupBallot(ids)
   }
 
   const metrics = game.selectedMetrics
-  // The DM's rows make room for the wider of the two metric names (full-size widths, measured).
+  const labels = isDM
+    ? [...metrics.slice(0, 2).map((m: Metric) => t(METRIC_NAMES[m])), ...(dmSlots === 3 ? [t('Vote_best_overall')] : [])]
+    : []
+  // The DM's rows make room for the widest label (full-size widths, measured).
   const { width } = useStage()
-  const [labelWidths, setLabelWidths] = useState([0, 0])
+  const [labelWidths, setLabelWidths] = useState([0, 0, 0])
   const measured = (i: number) => (w: number) => setLabelWidths((ws) => (ws[i] === w ? ws : ws.map((v, j) => (j === i ? w : v))))
   const rows = metricRows(width, Math.max(...labelWidths))
   const slotPos = (i: number): V2 => [SLOT_POS[i][0] + (isDM ? rows.shift : 0), SLOT_POS[i][1]]
@@ -221,13 +246,12 @@ export function Voting() {
             {choices.length > 2 && <Img pos={[-140, -52.5]} size={[152, 213]} scale={0.6} sprite="1 2 3 4 5_2" />}
           </>
         )}
-        {isDM &&
-          metrics.slice(0, 2).map((m, i) => (
-            <MetricLabel key={i} metric={m} x={rows.x} y={[312, 128][i]} maxWidth={rows.maxWidth} onMeasure={measured(i)} />
-          ))}
+        {labels.map((text, i) => (
+          <MetricLabel key={i} text={text} x={rows.x} y={LABEL_Y[i]} maxWidth={rows.maxWidth} onMeasure={measured(i)} />
+        ))}
 
         {/* Transparent raycast target: dropping here returns a card to the grid. */}
-        <Rect data-drop="grid" pos={[10.81, -470.24]} size={[885.63, 496.48]} />
+        <Rect data-drop="grid" pos={gridArea.pos} size={gridArea.size} />
 
         {/* Empty-slot placeholders (also the slot drop targets), shown while vacant. */}
         {SLOT_POS.slice(0, ballot.maxSelections).map(
@@ -246,7 +270,7 @@ export function Voting() {
               key={card.key}
               card={card}
               name={choices[card.group].name}
-              pos={slot >= 0 ? slotPos(slot) : HOME_POS[card.group]}
+              pos={slot >= 0 ? slotPos(slot) : homes[card.group]}
               slot={slot}
               displaced={drag !== null && drag.key !== card.key && slot >= 0 && slot === hoveredSlot}
               dragging={drag?.key === card.key}

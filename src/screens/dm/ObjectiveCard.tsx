@@ -262,12 +262,13 @@ export function NoObjectiveCard({ name }: { name: string }) {
 
 /** "No Corruptions Card": an empty dashed slot, like the voting slots and the tape rack. */
 export function NoCorruptionsCard() {
+  const t = useT()
   return (
     <Rect flow size={[CARD_W, 200]}>
       <div style={{ position: 'absolute', inset: 0, border: '6px dashed #282828', borderRadius: 34, background: 'rgba(255, 255, 255, 0.15)' }} />
-      {/* No LocalizeStringEvent in the prefab: the same (misspelt) text in both languages. */}
+      {/* Translated and spelt right (Unity's prefab: "No Active Curruptions", English only). */}
       <Text fontSize={60} color="#282828FF" margin={[40, 0, 40, 0]}>
-        No Active Curruptions
+        {t('No_active_corruptions')}
       </Text>
     </Rect>
   )

@@ -5,7 +5,8 @@
 // the popup's ✕ (or a tap beside it) goes back to choosing the accused. Each player may accuse
 // once per round (Player.hasAccused disables their button).
 // Choosing the accuser swings their gavel; a correct call has the finger poke the accused's
-// name before the points are taken; a wrong call shakes the accuser's name as it fades out.
+// name; a wrong call shakes the accuser's name as it fades out. The points move as soon as the DM
+// answers: the animations are only the show, so leaving the screen mid-poke loses nothing.
 import { useEffect, useRef, useState } from 'react'
 import { CONFIG } from '../../game/config'
 import * as M from '../../game/model'
@@ -60,11 +61,11 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
       setStep({ kind: 'Default' })
       return
     }
+    update((g) => M.resolveCorrectAccusation(g, accuser, target))
     setPoking(true)
     setPoke((s) => ({ id: target, n: s.n + 1 }))
     pokeTimer.current = window.setTimeout(() => {
       setPoking(false)
-      update((g) => M.resolveCorrectAccusation(g, accuser, target))
       setStep({ kind: 'Default' })
     }, POKE_MS)
   }
@@ -78,8 +79,9 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
 
   return (
     <Rect {...rect}>
-      {/* VerticalLayoutGroup: spacing 15, upper centre. */}
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 15 }}>
+      {/* VerticalLayoutGroup: spacing 15, upper centre. As tall as its content (the DM screen
+          sizes its Objectives box to it). */}
+      <div data-panel-content style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 15 }}>
         {showTitle && (
           <Text flow size={[750, 120]} fontSize={130} color="#3F3F3FFF">
             {t('Accusation!')}

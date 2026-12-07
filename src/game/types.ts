@@ -52,11 +52,13 @@ export interface Player {
 export interface Group {
   id: number
   name: string
-  /** Always voteScore + metric1Score + metric2Score. */
+  /** Always voteScore + metric1Score + metric2Score + metric3Score. */
   score: number
   voteScore: number
   metric1Score: number
   metric2Score: number
+  /** The DM's third pick, "Best Overall" (Team Voting off with 4+ teams; not in Unity). */
+  metric3Score: number
   position: Position
   votingPhasePoints: number
 }

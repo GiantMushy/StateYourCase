@@ -1,7 +1,7 @@
 // The menu's rulebook as translated text and icons. Unity showed one English-only image
 // ("Frame 8"); its four icons are cropped from the original art (rulebook_*.png) and keep the
 // size they had there, as do the text sizes and spacing.
-import { CONFIG } from '../game/config'
+import { useGame } from '../game/store'
 import { useT, type StringKey } from '../i18n'
 import { Img } from '../ui/Img'
 import { Text } from '../ui/Text'
@@ -15,7 +15,7 @@ const TITLE = { size: [687, 0], auto: [80, 110], nowrap: true, color: '#F5F5F5FF
 
 type Block =
   | { kind: 'title'; key: StringKey }
-  | { kind: 'text'; key: StringKey; args?: (string | number)[] }
+  | { kind: 'text'; key: StringKey }
   | { kind: 'icon'; sprite: string; size: [number, number] }
 
 const PAGE: Block[] = [
@@ -31,7 +31,8 @@ const PAGE: Block[] = [
   { kind: 'text', key: 'Rules_corruption_complete' },
   { kind: 'text', key: 'Rules_corruption_accuse' },
   { kind: 'title', key: 'Rules_win_title' },
-  { kind: 'text', key: 'Rules_win_end', args: [CONFIG.totalRounds, CONFIG.winScoreThreshold] },
+  // The round count is a menu setting.
+  { kind: 'text', key: 'Rules_win_end' },
   { kind: 'icon', sprite: 'rulebook_win', size: [336, 336] },
 ]
 
@@ -46,6 +47,9 @@ function gapBefore(block: Block, prev: Block | undefined) {
 
 export function Rulebook() {
   const t = useT()
+  const rounds = useGame((s) => s.settings.rounds)
+  const say = (key: StringKey) =>
+    key !== 'Rules_win_end' ? t(key) : rounds === 1 ? t('Rules_win_end_one') : t('Rules_win_end', rounds)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       {PAGE.map((block, i) => {
@@ -57,7 +61,7 @@ export function Rulebook() {
         const look = block.kind === 'title' ? TITLE : TEXT
         return (
           <Text key={i} flow {...look} style={{ height: 'auto', marginTop }}>
-            {block.kind === 'text' ? t(block.key, ...(block.args ?? [])) : t(block.key)}
+            {say(block.key)}
           </Text>
         )
       })}

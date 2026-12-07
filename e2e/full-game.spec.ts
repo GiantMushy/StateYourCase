@@ -82,9 +82,7 @@ async function playRound(page: Page) {
   await waitScreen(page, 'Accusations')
   await tap(page, 'Next')
 
-  // Two groups → straight to the DM's metric vote.
-  await waitScreen(page, 'PlayerMutex')
-  await tap(page, /^I am /)
+  // Two groups → straight to the DM's metric vote (the DM already has the phone).
   await waitScreen(page, 'Voting')
   await tap(page, 'Group 1')
   await tap(page, 'Group 2')
@@ -121,9 +119,9 @@ test('three full rounds of a local game', async ({ page }) => {
     expect((await state(page)).round).toBe(round)
     await playRound(page)
     await page.screenshot({ path: `test-results/scoreboard-round-${round}.png` })
-    // Reaching 500 points ends the game early.
-    if (await page.getByText(/Wins?!$/).isVisible()) break
+    // The game lasts the set number of rounds (3 by default), whatever the scores.
     if (round < 3) {
+      await expect(page.getByText(/Wins?!$/)).toBeHidden()
       await tap(page, 'Next Round')
       await expect.poll(async () => (await state(page)).round, { timeout: 5000 }).toBe(round + 1)
       await still(page) // the title card blocks input until the new screen has arrived

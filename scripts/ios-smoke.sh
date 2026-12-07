@@ -1,18 +1,25 @@
 #!/bin/bash
 # iOS simulator smoke test — run before every TestFlight build.
 #
-# Builds the screen-tour app (VITE_TOUR=1, see src/dev/tour.ts), runs it on every installed
-# iPhone/iPad model (newest runtime of each) plus any "iPhone 13" simulator, and saves a
-# screenshot of every screen and of a held 3D button to test-results/ios-smoke/<device>/, with a
-# contact sheet per device (sheet.png). It also records each of the tour's animations (screen
-# transitions, title cards, the Assign Groups fly-in, the score reveal) as a clip (NN-name.mp4:
+# Builds the screen-tour app (VITE_TOUR=1, see src/dev/tour.ts), runs it on three simulators (an
+# iPhone 13, an iPhone 17 Pro and an iPad Pro 13-inch (M4), on the newest iOS runtime that has
+# each) and saves a screenshot of every screen and of a held 3D button to
+# test-results/ios-smoke/<device>/, with a contact sheet per device (sheet.png). It also records
+# each of the tour's animations (screen transitions, title cards, the Assign Groups fly-in, the
+# score reveal) as a clip (NN-name.mp4:
 # step through it frame by frame in QuickTime), cut into a film strip (NN-name-film.png) when
 # ffmpeg is installed (brew install ffmpeg). Look through the sheets and clips before archiving.
 #
-#   npm run ios:smoke                 all models (two simulators at a time)
+#   npm run ios:smoke                 the three simulators above (two at a time)
 #   npm run ios:smoke -- <udid> ...   just these simulators
 #   npm run ios:smoke -- "iPhone 13" "iPad Air 13-inch (M3)"   these models (created if missing)
+#   npm run ios:smoke -- --all        every installed iPhone/iPad model (newest runtime of each)
 #   SMOKE_PARALLEL=1 SMOKE_TIMEOUT=900 npm run ios:smoke ...    one at a time, 15 min each
+#
+# Every simulator it boots takes 2-4 GB of disk from then on, so --all can fill a small Mac's disk
+# (it did, on a 228 GB MacBook Air with three iOS runtimes installed). Free it by deleting the
+# simulators you don't need (`xcrun simctl delete <udid>`; `xcrun simctl delete unavailable` removes
+# those whose iOS runtime is gone).
 #
 # CI runs it on a GitHub macOS runner: .github/workflows/ios-smoke.yml (see docs/ios-cloud.md).
 #
@@ -26,6 +33,14 @@ BUNDLE=com.angrypuffingames.stateyourcase
 # Simulators at a time, and how long one may take for the whole tour (seconds).
 PARALLEL=${SMOKE_PARALLEL:-2}
 TIMEOUT=${SMOKE_TIMEOUT:-600}
+# No arguments: these models. --all: every installed iPhone/iPad model instead.
+ALL=
+if [ "${1:-}" = --all ]; then
+  ALL=1
+  shift
+elif [ $# -eq 0 ]; then
+  set -- "iPhone 13" "iPhone 17 Pro" "iPad Pro 13-inch (M4)"
+fi
 mkdir -p "$OUT"
 
 restore() {
@@ -42,7 +57,7 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   { echo "Simulator build failed, see $OUT/build.log"; exit 1; }
 swiftc -O -o "$OUT/sheet" scripts/contact-sheet.swift 2>/dev/null
 
-if [ $# -gt 0 ]; then
+if [ -z "$ALL" ]; then
   # Each argument is a simulator UDID or a model name ("iPhone 13"): a name picks that model on
   # the newest runtime that has it, creating it on the newest iOS runtime if there is none.
   DEVICES=$(xcrun simctl list -j | python3 -c '
