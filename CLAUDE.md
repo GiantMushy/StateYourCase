@@ -151,8 +151,8 @@ strike a millisecond apart), cards on a table, clock ticks, and a warm electric-
   at the first touch, and the jingle is skipped. iOS's audio session is `ambient`
   (`navigator.audioSession`, iOS 17+): the ring/silent switch mutes the game and the player's music
   keeps playing. The context suspends while the app is in the background.
-- **Setting:** the menu's Sound row (its own row under Game Setup, above Rulebook: a microphone
-  that an X pops onto while the sound is off). On by default, saved with the settings, never
+- **Setting:** the menu's Sound row (its own row under Game Setup, above Rulebook: a speaker like
+  Unity's volume icon, whose waves give way to an X while the sound is off). On by default, saved with the settings, never
   locked, not held by Morfís. Off, nothing is scheduled at all; turning it on plays the switch.
 - **Cost:** a sound schedules a few nodes, plays a loaded recording, or renders a buffer on the
   main thread (a button's thock ~0.5 ms; the synthesized tape swap, the heaviest, ~3.5 ms on a PC). Keep long textures on the audio thread

@@ -2,8 +2,8 @@
 // accordion dropdowns (New Game confirm, Language, Game Setup, Rulebook), the Sound switch and two
 // external links. Game Setup and Sound are not in Unity. Game Setup holds the game-rule toggles
 // (Morfís holds four of them off) and two counts, locked while a game is running; its list scrolls
-// when the screen is too short for it. Sound is a row of its own, never locked: a microphone that
-// gets an X when the sound is off.
+// when the screen is too short for it. Sound is a row of its own, never locked: a speaker whose
+// sound waves give way to an X when the sound is off.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { sfx } from '../audio'
 import { COUNT_RANGE, isOn, MORFIS_OFF, useGame, type CountKey, type SettingKey } from '../game/store'
@@ -134,58 +134,62 @@ function MenuRow({ label, icon, iconSize = 75, onClick }: {
 }
 
 /**
- * Sound on/off (not in Unity): a row like the others whose icon is a microphone, crossed out with
- * an X while the sound is off (the X pops on and shrinks away). Never locked. Turning it off is
- * silent; turning it on, the switch is heard.
+ * Sound on/off (not in Unity): a row like the others whose icon is a speaker (drawn like Unity's
+ * volume icon) with its sound waves, which give way to an X while the sound is off (the waves fade
+ * out as the X pops on, and back). Never locked. Turning it off is silent; turning it on, the
+ * switch is heard.
  */
 function SoundRow() {
   const t = useT()
   const on = useGame((s) => s.settings.sound)
   const setSetting = useGame((s) => s.setSetting)
+  const wavesRef = useRef<HTMLDivElement>(null)
   const xRef = useRef<HTMLDivElement>(null)
-  const micRef = useRef<HTMLDivElement>(null)
   const was = useRef(on)
   useLayoutEffect(() => {
     if (was.current === on) return
     was.current = on
-    // Off: the X pops on (past full size, then settles). On: it swells a touch and shrinks away.
-    const popOn: Keyframe[] = [
+    // What appears pops in past full size and settles; what goes swells a touch and shrinks away.
+    const appear: Keyframe[] = [
       { transform: 'scale(0.3)', opacity: 0 },
       { transform: 'scale(1.15)', opacity: 1, offset: 0.6 },
       { transform: 'scale(1)', opacity: 1 },
     ]
-    const popOff: Keyframe[] = [
+    const go: Keyframe[] = [
       { transform: 'scale(1)', opacity: 1 },
       { transform: 'scale(1.1)', opacity: 0.9, offset: 0.3 },
       { transform: 'scale(0.3)', opacity: 0 },
     ]
-    xRef.current?.animate(on ? popOff : popOn, { duration: on ? 180 : 260, easing: 'ease-out' })
-    micRef.current?.animate([{ opacity: on ? MIC_OFF_ALPHA : 1 }, { opacity: on ? 1 : MIC_OFF_ALPHA }], { duration: 200 })
+    const [shown, hidden] = on ? [wavesRef.current, xRef.current] : [xRef.current, wavesRef.current]
+    hidden?.animate(go, { duration: 180, easing: 'ease-out' })
+    shown?.animate(appear, { duration: 260, delay: 60, easing: 'ease-out', fill: 'backwards' })
   }, [on])
   const flip = () => {
     setSetting('sound', !on)
     if (!on) sfx.toggle(true, 0.12)
   }
+  // The waves and the X scale about where they sit, right of the speaker.
+  const layer = (shown: boolean) => ({ position: 'absolute', inset: 0, opacity: shown ? 1 : 0, transformOrigin: '76% 50%' }) as const
   return (
     <TintButton flow size={[717.08, ROW_HEIGHT]} onClick={flip} sound={null}>
       <Text a={[0, 0, 1, 0]} pos={[0, 50]} size={[0, 100]} fontSize={103.05} auto={[60, 110]} color="#F2F2F2FF" align="Left" margin={[180, 0, 50, 0]}>
         {t('Menu_sound')}
       </Text>
       <Img a={[0, 0, 1, 0]} pos={[0, 1]} size={[-100, 3]} color="#FFFFFFFF" />
-      <Rect pos={[-250, -45]} size={[MIC_ICON, MIC_ICON]}>
-        <div ref={micRef} style={{ position: 'absolute', inset: 0, opacity: on ? 1 : MIC_OFF_ALPHA }}>
-          <Img sprite="mic_icon" />
+      <Rect pos={[-250, -45]} size={[SPEAKER_ICON, SPEAKER_ICON]}>
+        <Img sprite="speaker_body" />
+        <div ref={wavesRef} style={layer(on)}>
+          <Img sprite="speaker_waves" />
         </div>
-        <div ref={xRef} style={{ position: 'absolute', inset: 0, opacity: on ? 0 : 1 }}>
-          <Img sprite="x_mark" />
+        <div ref={xRef} style={layer(!on)}>
+          <Img sprite="speaker_x" />
         </div>
       </Rect>
     </TintButton>
   )
 }
-/** The microphone's size, and how faint it is behind its X. */
-const MIC_ICON = 95
-const MIC_OFF_ALPHA = 0.55
+/** The speaker icon's size (the glyph fills ~3/4 of it, like the book's and the gavel's). */
+const SPEAKER_ICON = 95
 
 /** "Raise Dropdown Prefab": underline with a chevron tab that closes the dropdown. */
 function RaiseTab({ height, onClick }: { height: number; onClick: () => void }) {
