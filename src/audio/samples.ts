@@ -32,7 +32,10 @@ export function loadSamples(ctx: BaseAudioContext): Promise<Samples> {
         (Object.entries(SAMPLE_FILES) as [SampleName, string][]).map(async ([name, file]) => {
           try {
             const res = await fetch(`${import.meta.env.BASE_URL}${file}`)
-            if (!res.ok) return
+            // Status 0 is fine: the iOS app (Capacitor's WebViewAssetHandler) serves audio files,
+            // by extension, with a plain non-HTTP response, which fetch reports as status 0 (not
+            // `ok`) though the body is the whole file. A wrong body fails to decode below.
+            if (res.status >= 400) return
             map.set(name, await ctx.decodeAudioData(await res.arrayBuffer()))
           } catch {
             // Missing or undecodable: that voice synthesizes instead.

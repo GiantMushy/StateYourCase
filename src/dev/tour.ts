@@ -6,6 +6,7 @@
 // screen recorder), then "moving" and "moved" around it. Each step reloads the page, so every screen starts from a fresh app like a
 // real visit.
 import { useGame } from '../game/store'
+import { SAMPLE_FILES, loadSamples } from '../audio/samples'
 
 const STEPS: { name: string; query: string; menu?: boolean }[] = [
   { name: 'title', query: '' },
@@ -112,7 +113,18 @@ async function move(step: number, m: (typeof MOTION)[number]) {
   location.reload()
 }
 
+/**
+ * Logs "[tour] sfx status <n> recordings <loaded>/<all>": whether the deck's recordings load in
+ * this app (iOS serves them with status 0; a loader that wanted `ok` played the synthesized deck).
+ */
+async function checkRecordings() {
+  const status = await fetch(`${import.meta.env.BASE_URL}${SAMPLE_FILES['deck/press-1']}`).then((r) => r.status, () => -1)
+  const loaded = await loadSamples(new OfflineAudioContext(1, 1, 32000))
+  console.log(`[tour] sfx status ${status} recordings ${loaded.size}/${Object.keys(SAMPLE_FILES).length}`)
+}
+
 async function run(step: number, s: (typeof STEPS)[number]) {
+  if (step === 0) await checkRecordings()
   await document.fonts.ready
   // The game draws once its sprites have loaded, which can take seconds on a simulator's first boot.
   for (let t = 0; t < 15000 && !document.querySelector('.stage'); t += 100) await wait(100)

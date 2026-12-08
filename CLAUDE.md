@@ -131,7 +131,9 @@ strike a millisecond apart), cards on a table, clock ticks, and a warm electric-
 - **The deck (DM screen):** recordings of real decks, cut to single events (CC0 on Freesound: a
   cassette player's buttons, 680832, for the presses and a key thrown back up; a Tascam 424's eject
   and insert, 504514; see `public/sfx/CREDITS.md`). `samples.ts` loads them once the context exists
-  (~140 kB); until then, or if one fails, the voice plays its synthesized stand-in, which was
+  (~140 kB; the iOS app serves audio files with a non-HTTP response, which `fetch` reports as
+  status 0, so the loader must not require `ok`: build 5 played the stand-ins on iPhones; the iOS
+  smoke test reports `sfx status 0 recordings 7/7` per device); until then, or if one fails, the voice plays its synthesized stand-in, which was
   matched to the same recordings: a crunch, not a tone (broadband noise, spectral centre ~5 kHz,
   ~50% of the energy at 250 Hz-1 kHz, ~30% at 1-4 kHz; body resonances ~330/395/680/890 Hz,
   1.3/1.7/2.4 kHz; two impacts ~15 ms apart after a noisy lead-in; 30 dB down in 50-65 ms).
