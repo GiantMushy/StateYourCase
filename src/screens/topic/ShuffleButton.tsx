@@ -1,6 +1,7 @@
 // Dice "x{n}" shuffle button in the topic card header (Unity animator "Button Shuffle").
 // Its Selected clip is empty (scene defaults), so only Highlighted/Pressed/Disabled differ.
 import type { CSSProperties } from 'react'
+import { sfx } from '../../audio'
 import { Img } from '../../ui/Img'
 import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
@@ -14,6 +15,9 @@ export interface ShuffleButtonProps extends RectProps {
   onClick: () => void
 }
 
+/** A tick as it goes down, the dice tumbling as it re-draws; out of shuffles, refused. */
+const DICE_SOUND = { press: () => sfx.tick(), click: sfx.dice, denied: sfx.denied }
+
 /** How far the face's centre drops when pressed; label and icon ride with it exactly. */
 const FACE_DROP = 6.642
 /** Corner radius matched to the topic card's outline (b78 @ 180ppu ≈ 43 units). */
@@ -22,7 +26,7 @@ const PPU = (33 * 100) / (180 * ((78 * 100) / 180))
 const SHIFT: [number, number] = [-4, -4.5]
 
 export function ShuffleButton({ count, disabled, onClick, style, ...rect }: ShuffleButtonProps) {
-  const { visual, handlers } = useButton({ onClick, disabled })
+  const { visual, handlers } = useButton({ onClick, disabled, sound: DICE_SOUND })
   const pressed = visual === 'pressed'
   const off = visual === 'disabled'
   const d = DURATIONS[visual]

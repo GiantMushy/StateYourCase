@@ -7,6 +7,7 @@
 // grid. Slot bookkeeping lives in voting/ballot.ts.
 import { produce } from 'immer'
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { dragSounds, sfx } from '../audio'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import type { Metric } from '../game/types'
@@ -196,18 +197,35 @@ export function Voting() {
   const rootRef = useRef<HTMLDivElement>(null)
   const update = (fn: (b: Ballot) => void) => setBallot((b) => produce(b, fn))
 
+  const [sounds] = useState(dragSounds)
   const moveDrag = (key: string, p: DragPoint) => {
     const sp = toStagePoint(p, rootRef.current!)
     setDrag({ key, x: sp.x, y: sp.y })
-    setHover(dropTargetUnder(p, key))
+    const target = dropTargetUnder(p, key)
+    setHover(target)
+    // The grid isn't a place of its own: only the slots tick.
+    sounds.move(target === 'grid' ? null : target)
   }
   const endDrag = (key: string, p: DragPoint) => {
     const target = dropTargetUnder(p, key)
     setDrag(null)
     setHover(null)
     // No target = ReturnToHome: the card simply snaps back to its logical position.
-    if (target === 'grid') update((b) => returnToGrid(b, key))
-    else if (target?.startsWith('slot:')) update((b) => placeInSlot(b, key, Number(target.slice(5))))
+    if (target?.startsWith('slot:')) {
+      const occupant = ballot.slots[Number(target.slice(5)) - 1]
+      sounds.end(occupant !== null && occupant !== key ? 'swap' : 'drop')
+      update((b) => placeInSlot(b, key, Number(target.slice(5))))
+    } else {
+      sounds.end('back')
+      if (target === 'grid') update((b) => returnToGrid(b, key))
+    }
+  }
+  /** A tap: into the first free slot, or back out of its slot; nowhere to go is refused. */
+  const tapCard = (key: string) => {
+    if (slotOf(ballot, key) >= 0) sfx.drag.back()
+    else if (ballot.slots.slice(0, ballot.maxSelections).includes(null)) sfx.drag.drop()
+    else sfx.denied()
+    update((b) => clickCard(b, key))
   }
 
   const next = () => {
@@ -244,6 +262,9 @@ export function Voting() {
       const slot = slotOf(b, card.key)
       return slot >= 0 ? slotPos(slot) : homes[card.group]
     }
+    // A last pick filled in lands in its slot about a fifth of a second later. (One sent back goes
+    // with the voter's own card, which already made its sound.)
+    if (ballot.moved.some((key) => slotOf(ballot, key) >= 0)) sfx.drag.autoFill(0.22)
     flyHome(
       ballot.moved.flatMap((key) => {
         const card = ballot.cards.find((c) => c.key === key)
@@ -301,7 +322,7 @@ export function Voting() {
               slot={slot}
               displaced={drag !== null && drag.key !== card.key && slot >= 0 && slot === hoveredSlot}
               dragging={drag?.key === card.key}
-              onClick={() => update((b) => clickCard(b, card.key))}
+              onClick={() => tapCard(card.key)}
               onDragMove={(p) => moveDrag(card.key, p)}
               onDragEnd={(p) => endDrag(card.key, p)}
             />

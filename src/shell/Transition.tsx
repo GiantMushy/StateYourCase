@@ -4,12 +4,13 @@
 // out as the new screen follows it in. Blocks input while shown. Rendered in the Stage's
 // window-wide overlay; the content sits in a canvas-sized box centred on the safe area.
 import { useLayoutEffect, useRef } from 'react'
+import { sfx } from '../audio'
 import { useGame } from '../game/store'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
-import { playTitleTransition } from './motion'
+import { playTitleTransition, TITLE } from './motion'
 
 export function Transition() {
   const transition = useGame((s) => s.transition)
@@ -21,7 +22,10 @@ export function Transition() {
 
   useLayoutEffect(() => {
     if (!transition) return
-    return playTitleTransition(transition.kind, [logo.current!, seats.current!, caption.current!], transition.action, endTransition)
+    const { kind } = transition
+    // Next round: the round about to start (the action that starts it runs as the card leaves).
+    sfx.title(kind, TITLE[kind].cardIn, TITLE[kind].hold, useGame.getState().game.currentRound + 1)
+    return playTitleTransition(kind, [logo.current!, seats.current!, caption.current!], transition.action, endTransition)
   }, [transition, endTransition])
 
   if (!transition) return null

@@ -4,9 +4,10 @@
 // players added since the last visit. The layout model lives in assignGroups/board.ts and is
 // persisted in the store (Unity kept its built hierarchy between visits).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { dragSounds, sfx } from '../audio'
 import { useGame } from '../game/store'
 import { useLocalized, useT } from '../i18n'
-import { flyHome } from '../shell/motion'
+import { FLY_STAGGER, flyHome } from '../shell/motion'
 import { BackButton } from '../ui/BackButton'
 import { Button3D } from '../ui/Button3D'
 import { DragGhost } from '../ui/DragLayer'
@@ -97,6 +98,7 @@ export function AssignGroups() {
       return Math.hypot(...d) < 1 ? [] : [{ el, from: d, top: now.top }]
     })
     flyHome(moves.sort((a, b) => a.top - b.top))
+    if (moves.length) sfx.riffle(moves.length, FLY_STAGGER)
   }, [board])
 
   // DM Shuffle refusal: a short message after a drop that would have made a multi-player team.
@@ -110,18 +112,27 @@ export function AssignGroups() {
   // ---- drag & drop (DragHandle → OnCardDragUpdate / OnCardDrop)
   const [drag, setDrag] = useState<{ pid: number; x: number; y: number } | null>(null)
   const [hover, setHover] = useState<string | null>(null)
+  const [sounds] = useState(dragSounds)
   const stagePoint = (p: DragPoint) => toStagePoint(p, root.current!)
   const dragCallbacks = (pid: number) => ({
     onDragStart: (p: DragPoint) => setDrag({ pid, ...stagePoint(p) }),
     onDragMove: (p: DragPoint) => {
       setDrag({ pid, ...stagePoint(p) })
-      setHover(dropTargetAt(p))
+      const target = dropTargetAt(p)
+      setHover(target)
+      sounds.move(target)
     },
     onDragEnd: (p: DragPoint) => {
       const target = dropTargetAt(p) as DropId | null
       // With DM Shuffle on the card goes back where it came from.
-      if (dmShuffle && wouldMakeTeam(board, pid, target)) setDropError(Date.now())
-      else setBoard((b) => dropCard(b, pid, target))
+      if (dmShuffle && wouldMakeTeam(board, pid, target)) {
+        setDropError(Date.now())
+        sfx.denied()
+        sounds.end('back')
+      } else {
+        setBoard((b) => dropCard(b, pid, target))
+        sounds.end(target ? 'drop' : 'back')
+      }
       setDrag(null)
       setHover(null)
     },
@@ -266,7 +277,7 @@ function GroupFrame({ drop, highlighted, children }: { drop: DropId; highlighted
 /** "Group Name Container": name field + Edit button (which just focuses the field). */
 function GroupName({ value, placeholder, onChange }: { value: string; placeholder: string; onChange: (v: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  const edit = useButton({ onClick: () => input.current?.focus() })
+  const edit = useButton({ onClick: () => input.current?.focus(), sound: { click: sfx.tick } })
   return (
     <Rect flow size={[486.31, 100]}>
       <Img sprite="Rectangle 95" color="#282828FF" sliced spritePpu={180} />

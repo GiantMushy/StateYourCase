@@ -84,6 +84,7 @@ export const CassetteDeck = forwardRef<HTMLDivElement, CassetteDeckProps>(functi
           selected={state === 'Stopped' || state === 'AllGroupsDone'}
           disabled={disabled}
           onClick={onStop}
+          heavy
           data-testid="timer-stop"
         />
         <CassettButton

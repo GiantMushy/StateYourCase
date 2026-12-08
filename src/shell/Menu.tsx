@@ -1,8 +1,11 @@
 // Slide-out side menu (Unity MenuController): tab button in the top-right corner, four
-// accordion dropdowns (New Game confirm, Language, Settings, Rulebook) and two external links.
-// Settings is not in Unity: game-rule toggles (Morfís holds four of them off) and two counts,
-// locked while a game is running. The list scrolls when the screen is too short for it.
+// accordion dropdowns (New Game confirm, Language, Game Setup, Rulebook), the Sound switch and two
+// external links. Game Setup and Sound are not in Unity. Game Setup holds the game-rule toggles
+// (Morfís holds four of them off) and two counts, locked while a game is running; its list scrolls
+// when the screen is too short for it. Sound is a row of its own, never locked: a speaker whose
+// sound waves give way to an X when the sound is off.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { sfx } from '../audio'
 import { COUNT_RANGE, isOn, MORFIS_OFF, useGame, type CountKey, type SettingKey } from '../game/store'
 import { useT, type StringKey } from '../i18n'
 import { isIOS } from '../platform'
@@ -22,6 +25,23 @@ const CLOSE_DURATION = 0.3
 const SELECTOR_SPEED = 5
 /** Size of the tab's menu icon. */
 const MENU_ICON = 99.9
+/**
+ * The tab: Unity's 3096×1392 at scale 0.3 (ppu 0.3, baked in to avoid scaled 9-slice seams), its
+ * right edge `TAB_X` right of the panel's left edge, and its top `TAB_ABOVE` above the screen's.
+ */
+const TAB_SIZE = { width: 928.93, height: 417.53 }
+const TAB_X = 775.34
+const TAB_ABOVE = 222
+/** How far the closed menu's tab reaches in from the right edge of the safe area (units). */
+export const MENU_TAB_REACH = TAB_SIZE.width - TAB_X
+/**
+ * iOS's top inset reaches well below the status bar icons, so there the tab rises into that gap
+ * by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
+ * `insetTop`: the top inset in units.
+ */
+const tabLift = (insetTop: number) => (isIOS ? Math.min(MENU_ICON, insetTop) : 0)
+/** How far below the safe area's top the tab reaches (units; `insetTop` as for `tabLift`). */
+export const menuTabBottom = (insetTop: number) => TAB_SIZE.height - TAB_ABOVE - tabLift(insetTop)
 
 const FEEDBACK_URL = 'https://giantmushy.github.io/AngryPuffinGamesSite/'
 const PRIVACY_URL =
@@ -30,9 +50,10 @@ const PRIVACY_URL =
 type DropdownId = 'newGame' | 'language' | 'settings' | 'rulebook'
 /** Open heights; the rulebook's instead reaches the bottom of the screen, and the settings' as far as there is room (see `Menu`). */
 const HEIGHTS = { newGame: 292.75, language: 371.8 }
-/** The column above the rulebook: the "Menu" title and four rows. */
+/** The column above the rulebook: the "Menu" title and five rows. */
 const TITLE_HEIGHT = 262.48
 const ROW_HEIGHT = 175
+const ROWS = 5
 
 /** Morfís first: the four below it are the ones it holds off. */
 const TOGGLES: { key: SettingKey; label: StringKey }[] = [
@@ -112,6 +133,64 @@ function MenuRow({ label, icon, iconSize = 75, onClick }: {
   )
 }
 
+/**
+ * Sound on/off (not in Unity): a row like the others whose icon is a speaker (drawn like Unity's
+ * volume icon) with its sound waves, which give way to an X while the sound is off (the waves fade
+ * out as the X pops on, and back). Never locked. Turning it off is silent; turning it on, the
+ * switch is heard.
+ */
+function SoundRow() {
+  const t = useT()
+  const on = useGame((s) => s.settings.sound)
+  const setSetting = useGame((s) => s.setSetting)
+  const wavesRef = useRef<HTMLDivElement>(null)
+  const xRef = useRef<HTMLDivElement>(null)
+  const was = useRef(on)
+  useLayoutEffect(() => {
+    if (was.current === on) return
+    was.current = on
+    // What appears pops in past full size and settles; what goes swells a touch and shrinks away.
+    const appear: Keyframe[] = [
+      { transform: 'scale(0.3)', opacity: 0 },
+      { transform: 'scale(1.15)', opacity: 1, offset: 0.6 },
+      { transform: 'scale(1)', opacity: 1 },
+    ]
+    const go: Keyframe[] = [
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(1.1)', opacity: 0.9, offset: 0.3 },
+      { transform: 'scale(0.3)', opacity: 0 },
+    ]
+    const [shown, hidden] = on ? [wavesRef.current, xRef.current] : [xRef.current, wavesRef.current]
+    hidden?.animate(go, { duration: 180, easing: 'ease-out' })
+    shown?.animate(appear, { duration: 260, delay: 60, easing: 'ease-out', fill: 'backwards' })
+  }, [on])
+  const flip = () => {
+    setSetting('sound', !on)
+    if (!on) sfx.toggle(true, 0.12)
+  }
+  // The waves and the X scale about where they sit, right of the speaker.
+  const layer = (shown: boolean) => ({ position: 'absolute', inset: 0, opacity: shown ? 1 : 0, transformOrigin: '76% 50%' }) as const
+  return (
+    <TintButton flow size={[717.08, ROW_HEIGHT]} onClick={flip} sound={null}>
+      <Text a={[0, 0, 1, 0]} pos={[0, 50]} size={[0, 100]} fontSize={103.05} auto={[60, 110]} color="#F2F2F2FF" align="Left" margin={[180, 0, 50, 0]}>
+        {t('Menu_sound')}
+      </Text>
+      <Img a={[0, 0, 1, 0]} pos={[0, 1]} size={[-100, 3]} color="#FFFFFFFF" />
+      <Rect pos={[-250, -45]} size={[SPEAKER_ICON, SPEAKER_ICON]}>
+        <Img sprite="speaker_body" />
+        <div ref={wavesRef} style={layer(on)}>
+          <Img sprite="speaker_waves" />
+        </div>
+        <div ref={xRef} style={layer(!on)}>
+          <Img sprite="speaker_x" />
+        </div>
+      </Rect>
+    </TintButton>
+  )
+}
+/** The speaker icon's size (the glyph fills ~3/4 of it, like the book's and the gavel's). */
+const SPEAKER_ICON = 95
+
 /** "Raise Dropdown Prefab": underline with a chevron tab that closes the dropdown. */
 function RaiseTab({ height, onClick }: { height: number; onClick: () => void }) {
   return (
@@ -164,6 +243,13 @@ export function Menu() {
   const newGame = useGame((s) => s.newGame)
 
   const [dropdown, setDropdown] = useState<DropdownId | null>(null)
+  // The panel's swish, however it opens or closes (the tab, a tap outside, Android's Back, New Game).
+  const wasOpen = useRef(isOpen)
+  useEffect(() => {
+    if (wasOpen.current === isOpen) return
+    wasOpen.current = isOpen
+    sfx.menu(isOpen)
+  }, [isOpen])
   const menuRef = useRef<HTMLDivElement>(null)
   const tabRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -177,12 +263,9 @@ export function Menu() {
   const targetX = isOpen ? 500 - PHONE_CANVAS.width / 2 : MENU_WIDTH
   const dismissWidth = Math.max(1500, viewWidth * 2)
   const selectorTarget = language === 'is' ? -61.61 : 81
-  // iOS's top inset reaches well below the status bar icons, so there the tab rises into that gap
-  // by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
-  const tabLift = isIOS ? Math.min(MENU_ICON, safe.top) : 0
   // The rulebook runs from under its row to the bottom of the safe area (`height` is the safe area's
   // height, and the column starts at its top), so its end and raise tab scroll into view there.
-  const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - 4 * ROW_HEIGHT)
+  const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - ROWS * ROW_HEIGHT)
   // The settings list takes the same room at most, and scrolls when that's too short for it.
   const settingsHeight = Math.min(SETTINGS_HEIGHT, rulebookHeight)
 
@@ -249,11 +332,11 @@ export function Menu() {
         <TintButton a={[0, 0, 0, 1]} pos={[-dismissWidth / 2, 0]} size={[dismissWidth, 0]} onClick={() => setMenuOpen(false)} />
       )}
 
-      {/* Unity: size 3096x1392 at scale 0.3, ppu 0.3 — baked into final sizes to avoid scaled 9-slice seams. */}
-      <Rect a={[0, 1, 0, 1]} pivot={[1, 1]} pos={[775.34, 222 - safe.top + tabLift]} size={[928.93, 417.53]} ref={tabRef}>
+      <Rect a={[0, 1, 0, 1]} pivot={[1, 1]} pos={[TAB_X, TAB_ABOVE - safe.top + tabLift(safe.top)]} size={[TAB_SIZE.width, TAB_SIZE.height]} ref={tabRef}>
         <TintButton
           a={STRETCH}
           image={{ sprite: 'Button Background Default', color: '#424242FF', sliced: true, ppu: 1, spritePpu: 180 }}
+          sound={null}
           onClick={() => setMenuOpen(!isOpen)}
         >
           <Img pos={[-383.4, -129.3]} size={[MENU_ICON, MENU_ICON]} sprite="menu_icon_0" />
@@ -292,7 +375,14 @@ export function Menu() {
             <Rect a={STRETCH} pos={[0, 25]} size={[0, -50]}>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 50, gap: 30 }}>
                 {(['en', 'is'] as const).map((code) => (
-                  <TintButton key={code} flow size={[583.53, 112.62]} onClick={() => setLanguage(code)} tints={{ highlighted: 1, pressed: 1, disabled: 1, disabledAlpha: 1 }}>
+                  <TintButton
+                    key={code}
+                    flow
+                    size={[583.53, 112.62]}
+                    onClick={() => setLanguage(code)}
+                    tints={{ highlighted: 1, pressed: 1, disabled: 1, disabledAlpha: 1 }}
+                    sound={{ click: sfx.tab }}
+                  >
                     <Text fontSize={100} auto={[50, 100]} color="#F5F5F5FF" align="Left" margin={[149.176, 0, 0, 12.607]}>
                       {t(code === 'en' ? 'Language_EN' : 'Language_IS')}
                     </Text>
@@ -303,7 +393,7 @@ export function Menu() {
             <RaiseTab height={50} onClick={() => toggle('language')} />
           </DropdownBody>
 
-          <MenuRow label={t('Menu_settings')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
+          <MenuRow label={t('Menu_game_setup')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
           <DropdownBody height={settingsHeight} open={dropdown === 'settings'}>
             <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
               <div style={{ position: 'relative', height: SETTINGS_HEIGHT }}>
@@ -312,6 +402,8 @@ export function Menu() {
               </div>
             </div>
           </DropdownBody>
+
+          <SoundRow />
 
           <MenuRow label={t('Menu_rulebook')} icon="gavel_icon" iconSize={90} onClick={() => toggle('rulebook')} />
           <DropdownBody height={rulebookHeight} open={dropdown === 'rulebook'} innerInset={0} anchorTop>
@@ -324,7 +416,8 @@ export function Menu() {
             </div>
           </DropdownBody>
 
-          <div style={{ position: 'relative', width: 723.89, flex: 'none', height: 1102.14, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 40 }}>
+          {/* Unity's 1102.14 less the Sound row, so the links stay where they were. */}
+          <div style={{ position: 'relative', width: 723.89, flex: 'none', height: 1102.14 - ROW_HEIGHT, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 40 }}>
             <LinkRow label={t('Menu_feedback')} icon="theater_icon" height={187.67} textHeight={152.58} textPos={-1.29} iconPos={[-91, -32.58]} margin={[327.458, 0, 60, 0]} onClick={() => openUrl(FEEDBACK_URL)} />
             <LinkRow label={t('Menu_data_privacy_page')} height={180.84} textHeight={150} textPos={0} margin={[200, 0, 60, 0]} onClick={() => openUrl(PRIVACY_URL)} />
           </div>
@@ -373,10 +466,14 @@ function SettingsList() {
     return () => clearTimeout(id)
   }, [error])
 
+  // The thumb's sound lands with it. Turning Sound off is silent: it is already off.
   const flip = (key: SettingKey) => {
-    const ok = setSetting(key, !settings[key])
-    if (!ok && key === 'dmShuffle') setError(true)
+    const on = !settings[key]
+    if (setSetting(key, on)) return sfx.toggle(on, (THUMB_FLIP_MS * THUMB_LAND) / 1000)
+    sfx.denied()
+    if (key === 'dmShuffle') setError(true)
   }
+  const count = (key: CountKey, value: number) => setCount(key, value) && sfx.step(value)
 
   const note = locked
     ? t('Settings_locked')
@@ -395,14 +492,16 @@ function SettingsList() {
         {TOGGLES.map(({ key, label }) => {
           const held = settings.morfis && MORFIS_OFF.includes(key)
           const on = isOn(settings, key)
+          const fixed = locked || held
           return (
             <TintButton
               key={key}
               flow
               size={SETTING_ROW}
-              disabled={locked || held}
+              disabled={fixed}
               onClick={() => flip(key)}
-              style={{ opacity: locked || held ? DIM : 1, transition: 'opacity 0.15s linear' }}
+              sound={{ denied: sfx.denied }}
+              style={{ opacity: fixed ? DIM : 1, transition: 'opacity 0.15s linear' }}
             >
               <RowBackdrop on={on} />
               <ThumbToggle on={on} />
@@ -413,7 +512,7 @@ function SettingsList() {
           )
         })}
         {COUNTS.map((key) => (
-          <CountRow key={key} {...counts[key]} value={settings[key]} range={COUNT_RANGE[key]} locked={locked} onChange={(n) => setCount(key, n)} />
+          <CountRow key={key} {...counts[key]} value={settings[key]} range={COUNT_RANGE[key]} locked={locked} onChange={(n) => count(key, n)} />
         ))}
         <Text flow size={[SETTING_ROW[0], SETTINGS_NOTE_HEIGHT]} fontSize={48} auto={[30, 48]} color={error && !locked ? '#FF8A8AFF' : '#BDBDBDFF'}>
           {note}
@@ -459,6 +558,7 @@ function StepKey({ x, plus, disabled, spent, onClick }: { x: number; plus?: bool
       image={{ sprite: 'Button Background Sharp', color: '#FFFFFF1E', sliced: true, ppu: 1, spritePpu: 180 }}
       tints={{ highlighted: 0xf5 / 255, pressed: 0xc8 / 255, disabled: 1, disabledAlpha: 1 }}
       onClick={onClick}
+      sound={{ denied: sfx.denied }}
       style={{ opacity: spent ? 0.35 : 1, transition: 'opacity 0.15s linear' }}
     >
       <Img size={[34, 7]} color="#F5F5F5FF" />

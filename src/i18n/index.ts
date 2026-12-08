@@ -37,7 +37,9 @@ const CODE_STRINGS = {
     en: 'You decide whether to tell the players which metrics you pick.',
     is: 'Þú ræður hvort þú segir leikmönnunum hvaða mælikvarða þú velur.',
   },
-  // Settings (not in Unity).
+  // Game Setup and Sound (not in Unity).
+  Menu_game_setup: { en: 'Game Setup', is: 'Uppsetning' },
+  Menu_sound: { en: 'Sound', is: 'Hljóð' },
   Setting_metrics: { en: 'Metrics', is: 'Mælikvarðar' },
   Setting_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Setting_dm_shuffle: { en: 'DM Shuffle', is: 'DM Stokkun' },

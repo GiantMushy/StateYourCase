@@ -5,15 +5,18 @@
 // imperatively. Past 500 points the scale stretches (scaleFor), so the leader's bar stays at the
 // top and the rest shrink with the marker lines.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createBus, sfx } from '../audio'
 import * as M from '../game/model'
 import { isOn, useGame } from '../game/store'
 import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
+import { MENU_TAB_REACH, menuTabBottom } from '../shell/Menu'
 import { reducedMotion } from '../shell/motion'
 import { Button3D } from '../ui/Button3D'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH, type V2 } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
 import { ScriptLabel } from '../ui/ScriptLabel'
+import { PHONE_CANVAS, useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import {
   BAR_CONTAINER_HEIGHT,
@@ -21,6 +24,7 @@ import {
   leadingRows,
   markerSteps,
   peakScale,
+  CALLOUT_HOLD,
   runScoreboardAnimation,
   scaleFor,
   type AnimValues,
@@ -132,6 +136,29 @@ function BarKey() {
   )
 }
 
+/** The header's centre (from the canvas centre) and scale; 35 above Unity's 750 to fit the key. */
+const HEADER_Y = 785
+const HEADER_SCALE = 0.8
+/** Room kept between a shrunk header and the menu's tab. */
+const TAB_GAP = 20
+/** How much deeper under the tab the header may get before it has shrunk all the way. */
+const SHRINK_RANGE = 40
+
+/**
+ * The header's scale. A phone's canvas can be shorter than the reference phone's (see Stage), which
+ * raises the header, and on Android the menu's tab then covers its end (iOS raises the tab out of
+ * its way, Android can't: its status bar icons are there). Once the header reaches deeper under the
+ * tab than on the reference phone, where its lettering clears the tab's corner, it shrinks (over
+ * `SHRINK_RANGE`) until it fits beside the tab.
+ */
+function useHeaderScale(width: number) {
+  const { height, viewWidth, insets } = useStage()
+  const deeper = (PHONE_CANVAS.height - height) / 2 - (menuTabBottom(0) - menuTabBottom(insets.top))
+  if (deeper <= 0) return HEADER_SCALE
+  const fit = Math.min(HEADER_SCALE, (viewWidth - 2 * (MENU_TAB_REACH + TAB_GAP)) / width)
+  return HEADER_SCALE + (fit - HEADER_SCALE) * Math.min(1, deeper / SHRINK_RANGE)
+}
+
 const CALLOUT_SIZE = 125
 const CALLOUT_WIDTH = 880
 
@@ -204,6 +231,7 @@ export function Scoreboard() {
   const startNextRound = useGame((s) => s.startNextRound)
   const newGame = useGame((s) => s.newGame)
   const header = useLocalized({ sprite: 'Scoreboard', size: [1108, 215] as V2 }, { sprite: 'Stigatafla', size: [990, 270] as V2 })
+  const headerScale = useHeaderScale(header.size[0])
 
   // OnEnable: rows, round and game-over are resolved once per visit.
   const [{ rows, round, gameOver, metrics, dmVoted, startScale, corruptions, dmRow }] = useState(() => {
@@ -328,6 +356,10 @@ export function Scoreboard() {
   impactRef.current = impact
 
   useEffect(() => {
+    // The reveal's sounds play on a bus of their own: skipping cuts what is still scheduled.
+    const bus = createBus()
+    let phase = 0
+    let running = true
     // A tap anywhere skips to the end (Unity: holding sped it up). Taps on the button still work.
     let skipped = false
     const skip = () => {
@@ -336,6 +368,9 @@ export function Scoreboard() {
       calloutAnim.current?.cancel()
       calloutAnim.current = null
       for (const a of shakeEl.current?.getAnimations() ?? []) a.cancel()
+      if (!running) return
+      bus.cut()
+      sfx.score.skip()
     }
     window.addEventListener('pointerdown', skip, true)
 
@@ -353,20 +388,31 @@ export function Scoreboard() {
           const metric = metrics[phase === 'metric1' ? 0 : 1]
           return metric ? t('Score_metric', t(METRIC_NAMES[metric])) : ''
         },
-        callout: (text) => calloutRef.current(text),
-        impact: () => impactRef.current(),
+        callout: (text) => {
+          if (text) sfx.score.callout(CALLOUT_HOLD, bus)
+          calloutRef.current(text)
+        },
+        impact: () => {
+          sfx.score.impact(phase++, bus)
+          impactRef.current()
+        },
+        grow: (seconds, amounts, down) => sfx.score.grow(seconds, Math.max(0, ...amounts.map(Math.abs)), down, bus),
+        climb: () => sfx.score.climb(bus),
       },
       () => skipped,
       ctrl.signal,
     ).then(() => {
       if (ctrl.signal.aborted) return
+      running = false
       // The leaders are crowned every round; the victory treatment only once the game is over.
       const leads = leadingRows(rows)
       setLeaders(leads)
       if (gameOver) setWinners(leads)
+      if (leads.length) sfx.score.winners(gameOver)
     })
     return () => {
       ctrl.abort()
+      bus.cut()
       window.removeEventListener('pointerdown', skip, true)
     }
   }, [rows, metrics, gameOver, dmVoted])
@@ -388,7 +434,7 @@ export function Scoreboard() {
       <div ref={shakeEl} style={{ position: 'absolute', inset: 0 }}>
         {/* Header, key and caption are spread a little from Unity's (header 750, caption 602) to fit the key.
             The caption only names the winners (Unity also named each phase there). */}
-        <Rect pos={[0, 785]} size={[1108, 215]} scale={0.8}>
+        <Rect pos={[0, HEADER_Y]} size={[1108, 215]} scale={headerScale}>
           <Img size={header.size} sprite={header.sprite} preserve />
         </Rect>
         {corruptions && <BarKey />}

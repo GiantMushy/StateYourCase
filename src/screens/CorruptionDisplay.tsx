@@ -2,6 +2,7 @@
 // PlayerMutex hand-off. The card starts hidden; pointer-down flips it to the revealed face
 // and release flips it back. "I'm done!" appears after the first reveal.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { sfx } from '../audio'
 import * as M from '../game/model'
 import { useGame } from '../game/store'
 import type { CorruptionType } from '../game/types'
@@ -72,6 +73,12 @@ export function CorruptionDisplay() {
   const { face, scaleX, flipTo, isRevealed } = useCardFlip()
   const [hasBeenRevealed, setHasBeenRevealed] = useState(false)
 
+  const hide = () => {
+    if (!isRevealed()) return
+    flipTo(false)
+    sfx.cardFlip(false)
+  }
+
   // The panel root is the IPointerDown/UpHandler; presses on the card or header bubble to it.
   // Pointer capture makes the release arrive here even off the card (Unity pointerPress).
   const press = {
@@ -80,10 +87,11 @@ export function CorruptionDisplay() {
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
       if (isRevealed()) return
       flipTo(true)
+      sfx.cardFlip(true)
       setHasBeenRevealed(true)
     },
-    onPointerUp: () => isRevealed() && flipTo(false),
-    onPointerCancel: () => isRevealed() && flipTo(false),
+    onPointerUp: () => hide(),
+    onPointerCancel: () => hide(),
     style: { touchAction: 'none' as const },
   }
 

@@ -2,7 +2,8 @@
 import { Capacitor } from '@capacitor/core'
 
 export const isNative = Capacitor.isNativePlatform()
-export const isIOS = Capacitor.getPlatform() === 'ios'
+/** `?ios=1` tries the iOS layout (with `native=1`) in a dev browser. */
+export const isIOS = Capacitor.getPlatform() === 'ios' || (import.meta.env.DEV && new URLSearchParams(location.search).get('ios') === '1')
 
 /**
  * Lay the stage out inside the system bars and keep it still under the soft keyboard (see

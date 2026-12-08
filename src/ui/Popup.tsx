@@ -3,6 +3,7 @@
 // dark ring, lip below, drawn in CSS: see slab.ts), grows with its content, and rises in as the
 // backdrop fades up. `closable` adds a ✕ and lets a tap on the dimmed screen cancel too.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { sfx } from '../audio'
 import { useBackHandler } from './BackButton'
 import { Button3D, type Button3DProps } from './Button3D'
 import { Rect } from './Rect'
@@ -27,11 +28,17 @@ export function usePopupWidth() {
 }
 
 export function Popup({ children, onCancel, closable }: { children: ReactNode; onCancel: () => void; closable?: boolean }) {
-  useBackHandler(onCancel)
+  // Cancelling (✕, a tap outside, Android's Back) pops it away; its own buttons make their own sounds.
+  const cancel = () => {
+    sfx.popup(false)
+    onCancel()
+  }
+  useBackHandler(cancel)
   const { w } = usePopupWidth()
   const backdropRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    sfx.popup(true)
     backdropRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
     cardRef.current?.animate(
       [
@@ -49,7 +56,7 @@ export function Popup({ children, onCancel, closable }: { children: ReactNode; o
         <div
           ref={backdropRef}
           style={{ position: 'absolute', inset: 0, background: 'rgba(40, 40, 40, 0.45)' }}
-          onClick={closable ? onCancel : undefined}
+          onClick={closable ? cancel : undefined}
         />
         <div ref={cardRef} style={{ position: 'relative', width: w, paddingBottom: lip }}>
           <div style={{ position: 'absolute', left: 0, right: 0, top: Math.max(lip, CORNER.Square * U), bottom: 0, ...lipRing(U, CORNER.Square, cssColor(EDGE, LIP_SHADE)) }} />
@@ -76,7 +83,8 @@ export function Popup({ children, onCancel, closable }: { children: ReactNode; o
               pos={[-CLOSE / 2 - 14, -CLOSE / 2 - 14]}
               size={[CLOSE, CLOSE]}
               image={{ sprite: 'Circle', color: '#42424222' }}
-              onClick={onCancel}
+              onClick={cancel}
+              sound={null}
             >
               <Text font="Liberation" fontSize={86} color="#414141FF">
                 ×

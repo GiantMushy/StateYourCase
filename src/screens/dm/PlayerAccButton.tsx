@@ -6,6 +6,7 @@
 // the accuser (`strike`); and the pointing finger slides over and pokes the name when the
 // accusation is confirmed (`poke`); a wrong accuser's name shakes as it fades out (`shake`).
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { TICK } from '../../audio'
 import { Img } from '../../ui/Img'
 import { Rect, STRETCH, type RectProps, type V2 } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
@@ -47,7 +48,7 @@ export interface PlayerAccButtonProps extends RectProps {
 }
 
 export function PlayerAccButton({ name, icon, crossfire, disabled, dimmed = false, onClick, index, strike, poke, shake, style, ...rect }: PlayerAccButtonProps) {
-  const { visual, handlers } = useButton({ onClick, disabled: disabled || dimmed })
+  const { visual, handlers } = useButton({ onClick, disabled: disabled || dimmed, sound: TICK })
   const down = visual === 'pressed'
   const off = disabled
   const d = DURATIONS[visual]

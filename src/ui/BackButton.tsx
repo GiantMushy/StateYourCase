@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { sfx } from '../audio'
 import { PHONE_CANVAS } from './Stage'
 import { TintButton } from './TintButton'
 
@@ -38,8 +39,22 @@ export function useBackHandler(onBack: () => void) {
  * top of a scroll view's content so it scrolls with the title.
  */
 export function BackButton({ onClick }: { onClick: () => void }) {
-  useBackHandler(onClick)
+  // Android's Back sounds like the arrow it presses.
+  useBackHandler(() => {
+    sfx.back()
+    onClick()
+  })
   return (
-    <TintButton a={[0.5, 1, 0.5, 1]} pos={[-375, -BACK_BUTTON_TOP]} size={[512, 532]} scale={0.2} image={{ sprite: 'back_0' }} onClick={onClick} />
+    <TintButton
+      a={[0.5, 1, 0.5, 1]}
+      pos={[-375, -BACK_BUTTON_TOP]}
+      size={[512, 532]}
+      scale={0.2}
+      image={{ sprite: 'back_0' }}
+      onClick={onClick}
+      sound={BACK_SOUND}
+    />
   )
 }
+
+const BACK_SOUND = { click: sfx.back }

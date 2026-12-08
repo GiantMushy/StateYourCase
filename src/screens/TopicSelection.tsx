@@ -10,9 +10,19 @@ import { FrameFill } from '../ui/GroupFrame'
 import { Img } from '../ui/Img'
 import { Rect, STRETCH } from '../ui/Rect'
 import { Screen } from '../ui/Screen'
+import { useStage } from '../ui/Stage'
 import { Text } from '../ui/Text'
 import { ShuffleButton } from './topic/ShuffleButton'
 import { TAB_VARIANTS, TopicTabButton } from './topic/TopicTabButton'
+
+/** The layout's top padding and its children's heights (header, hint, tabs, topic box, Select). */
+const PAD_TOP = 200
+const CHILDREN = 364.2 + 129.07 + 220 + 600 + 223.16
+/** Unity's spacing, and the least it closes up to on a short canvas. */
+const SPACING = 60
+const MIN_SPACING = 30
+/** Room kept under Select when the spacing closes up. */
+const BOTTOM_ROOM = 120
 
 export function TopicSelection() {
   const t = useT()
@@ -26,6 +36,11 @@ export function TopicSelection() {
   // OnEnable: draws fresh topics only on a new round (the store guards re-entry).
   useLayoutEffect(() => loadTopicsForRound(), [loadTopicsForRound])
 
+  // A phone's canvas can be shorter than the reference phone's (see Stage), which left Select almost
+  // on the bottom edge: there the spacing closes up to keep some room under it.
+  const { height } = useStage()
+  const spacing = Math.min(SPACING, Math.max(MIN_SPACING, (height - PAD_TOP - CHILDREN - BOTTOM_ROOM) / 4))
+
   const versus = choice.versusSelected
   const displayed: Topic | null = versus ? choice.versus : choice.scenario
   const description = displayed
@@ -37,7 +52,7 @@ export function TopicSelection() {
   return (
     <Screen>
       {/* VerticalLayoutGroup: padding top 200, spacing 60, upper centre. */}
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 200, gap: 60 }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: PAD_TOP, gap: spacing }}>
         <Rect flow size={[976.67, 364.2]}>
           {lang === 'is' ? (
             <Img a={STRETCH} pos={[0, -9.72]} size={[0, -134.36]} scale={1.5} sprite="Þú ert Þingstjóri" preserve />

@@ -3,6 +3,7 @@
 // other; each group card's swap button flips its own stance. With Topic Rotation off, later
 // rounds keep last round's sides (the debate carries on) and there is no topic to go back to.
 import { useLayoutEffect, useMemo, type CSSProperties } from 'react'
+import { sfx } from '../audio'
 import * as M from '../game/model'
 import { isOn, keepsTopic, useGame } from '../game/store'
 import type { Group, Player, Position } from '../game/types'
@@ -110,12 +111,15 @@ function GroupCard({ group, players, positionLabel, onSwap }: { group: Group; pl
   )
 }
 
+/** The swap key: a deck-key press, then the sides swishing past each other. */
+const SWAP_SOUND = { press: () => sfx.tick(), click: sfx.sideSwap }
+
 /**
  * Swap button. Unity had no transition here; it now presses like the topic shuffle button: the
  * dark frame stays put (so no gap opens against the card edge) while the face and icon sink.
  */
 function SwapButton({ onClick }: { onClick: () => void }) {
-  const { visual, handlers } = useButton({ onClick })
+  const { visual, handlers } = useButton({ onClick, sound: SWAP_SOUND })
   const down = visual === 'pressed'
   const anim: CSSProperties = { transition: 'all 0.1s linear' }
   return (

@@ -2,6 +2,7 @@
 // Cards live at fixed "home" positions in the grid (an empty dashed field stays behind when
 // one leaves) and jump to vote slot 1/2 by click or drag. Selections reset on every visit.
 import { Fragment, useRef, useState } from 'react'
+import { dragSounds, sfx } from '../audio'
 import { keepsTopic, useGame } from '../game/store'
 import type { Metric } from '../game/types'
 import { METRIC_NAMES, useLang, useT } from '../i18n'
@@ -101,10 +102,13 @@ export function MetricSelection() {
   const draggedRef = useRef<Metric | null>(null)
   const stageEl = useRef<Element | null>(null)
 
+  const [sounds] = useState(dragSounds)
   const updateHover = (p: DragPoint) => {
     const id = dropTargetAt(p) as DropId | null
     hoverRef.current = id
     setHover(id)
+    // The grid isn't a place of its own: only the slots tick.
+    sounds.move(id === 'grid' ? null : id)
   }
 
   const onDragStart = (metric: Metric, p: DragPoint, el: Element) => {
@@ -127,9 +131,22 @@ export function MetricSelection() {
     setHover(null)
     setDrag(null)
     if (!metric) return
-    if (target === 'slot0' || target === 'slot1') setSlots((s) => placeInSlot(s, metric, target === 'slot0' ? 0 : 1))
-    else if (target === 'grid') setSlots((s) => toGrid(s, metric))
+    if (target === 'slot0' || target === 'slot1') {
+      const occupant = slots[target === 'slot0' ? 0 : 1]
+      sounds.end(occupant !== null && occupant !== metric ? 'swap' : 'drop')
+      setSlots((s) => placeInSlot(s, metric, target === 'slot0' ? 0 : 1))
+    } else {
+      sounds.end('back')
+      if (target === 'grid') setSlots((s) => toGrid(s, metric))
+    }
     // No target: ReturnToHome — the card simply snaps back to where its state says it is.
+  }
+  /** A tap: into the first free slot, or back out of its slot; nowhere to go is refused. */
+  const tapMetric = (m: Metric) => {
+    if (slots.includes(m)) sfx.drag.back()
+    else if (slots.includes(null)) sfx.drag.drop()
+    else sfx.denied()
+    setSlots((s) => clickMetric(s, m))
   }
 
   /** Hovering a slot tints its empty placeholder, or the (other) card occupying it. */
@@ -182,7 +199,7 @@ export function MetricSelection() {
               dropId={slot >= 0 ? `slot${slot}` : undefined}
               dragging={isDragged}
               displaced={slot >= 0 && slot === hoveredSlot && !isDragged}
-              onClick={(m) => setSlots((s) => clickMetric(s, m))}
+              onClick={tapMetric}
               onDragStart={onDragStart}
               onDragMove={onDragMove}
               onDragEnd={onDragEnd}

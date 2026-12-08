@@ -7,7 +7,8 @@
 //
 // Drawn as CSS from Unity's "Sharp" sprites (see ui/slab.ts) so the face and frame can't drift
 // apart; the sink is a GPU transform with the same timing as the other 3D buttons.
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { sfx } from '../../audio'
 import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
 import { CORNER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, faceUnderRing, lipRing, spriteUnit } from '../../ui/slab'
 import { useButton } from '../../ui/useButton'
@@ -27,11 +28,26 @@ export interface CassettButtonProps extends RectProps {
   selected: boolean
   disabled: boolean
   onClick: () => void
+  /** Stop: a heavier clack. */
+  heavy?: boolean
 }
 
-export function CassettButton({ faceColor, iconHolder, icon, selected, disabled, onClick, style, ...rect }: CassettButtonProps) {
-  const { visual, handlers } = useButton({ onClick, disabled, selected, minPressMs: PRESS.ms })
+export function CassettButton({ faceColor, iconHolder, icon, selected, disabled, onClick, heavy, style, ...rect }: CassettButtonProps) {
+  // A deck key clacks as it goes down (not when it already is: latched) and clicks back up when it
+  // rises, whether let go or unlatched by another key. The latch and the motor are the screen's.
+  const { visual, handlers } = useButton({
+    onClick,
+    disabled,
+    selected,
+    minPressMs: PRESS.ms,
+    sound: { press: () => !selected && sfx.deck.press(heavy), denied: sfx.denied },
+  })
   const down = visual === 'pressed' || visual === 'selected'
+  const wasDown = useRef(down)
+  useEffect(() => {
+    if (wasDown.current && !down) sfx.deck.release()
+    wasDown.current = down
+  }, [down])
   const off = visual === 'disabled'
   // Selected clip greys the face (RGB 0.764); hovering a raised key brightens it a touch. Disabled,
   // the face is the grey Unity's 15% face showed over the deck, but opaque: see-through, the black
