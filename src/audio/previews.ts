@@ -2,35 +2,32 @@
 // scripts/sfx-preview.mjs into test-results/sfx/<name>.wav. Repeated sounds use the same variation
 // logic as the game, so the files show how much they vary.
 import { mulberry32 } from './synth'
-import { NoteWalker, Rotation, targetNote, tickCount, tickTimes } from './variation'
+import { Rotation, targetNote, tickCount, tickTimes } from './variation'
 import type { RenderEvent } from './render'
-import type { BubbleKind } from './voices'
 
 export interface Preview {
-  /** Shown in the file name; a line about what to listen for. */
+  /** A line about what to listen for. */
   title: string
   seconds: number
   events: RenderEvent[]
 }
 
-/** Taps on 3D buttons: `gaps` between them (s). A gap under 1.4 s climbs the scale. */
+/** Taps on 3D buttons, `gaps` apart (s): the key going down, and its release as it clicks. */
 function taps(gaps: number[], seed: number): RenderEvent[] {
-  const rand = mulberry32(seed)
-  const walker = new NoteWalker(4, 10, 1400, rand)
-  const kinds = new Rotation<BubbleKind>(
+  const caps = new Rotation<number>(
     [
-      ['bloop', 0.5],
-      ['plink', 0.3],
-      ['pop', 0.2],
+      [0, 1],
+      [1, 1],
+      [2, 1],
     ],
-    rand,
+    mulberry32(seed),
   )
   const events: RenderEvent[] = []
   let t = 0.15
   for (const gap of gaps) {
-    const note = walker.next(t * 1000)
-    events.push({ name: 'bubblePress', params: { note }, at: t })
-    events.push({ name: 'bubbleRelease', params: { note, kind: kinds.next() }, at: t + 0.13 })
+    const profile = caps.next()
+    events.push({ name: 'keyDown', params: { profile }, at: t })
+    events.push({ name: 'keyUp', params: { profile }, at: t + 0.13 })
     t += gap
   }
   return events
@@ -40,17 +37,17 @@ const seq = (name: string, times: number[], params?: (i: number) => unknown): Re
 
 export const PREVIEWS: Record<string, Preview> = {
   '01-button-taps': {
-    title: 'Ten 3D-button taps, unhurried: press "bmp" + release bubble, each one different',
+    title: 'Ten 3D-button taps, unhurried: a deep "thock" going down, a crisp "tock" coming up, each one different',
     seconds: 9.5,
     events: taps([0.9, 0.85, 1.0, 0.8, 0.95, 0.9, 0.85, 1.0, 0.9, 0.9], 11),
   },
   '02-button-taps-quick': {
-    title: 'Quick taps climb the scale (a little tune), then a pause resets',
+    title: 'Quick taps, as when tapping through screens',
     seconds: 6,
     events: taps([0.28, 0.3, 0.26, 0.32, 0.3, 0.28, 1.6, 0.3, 0.3, 0.3, 0.3], 23),
   },
   '03-flat-buttons': {
-    title: 'Menu row ticks, the back arrow, a disabled button ("nuh-uh"), a tab, the menu out and back',
+    title: 'Menu row ticks, the back arrow, a disabled button (two dead knocks), a tab, the menu out and back',
     seconds: 5.2,
     events: [
       ...seq('tick', [0.15, 0.55, 0.95], () => ({})),
@@ -68,7 +65,7 @@ export const PREVIEWS: Record<string, Preview> = {
       { name: 'toggle', params: { on: true, land: 0.44 }, at: 0.1 },
       { name: 'toggle', params: { on: false, land: 0.44 }, at: 1.0 },
       { name: 'toggle', params: { on: true, land: 0.44 }, at: 1.9 },
-      ...seq('step', [2.9, 3.2, 3.5, 3.8], (i) => ({ note: 5 + [1, 2, 3, 2][i] })),
+      ...seq('step', [2.9, 3.2, 3.5, 3.8], (i) => ({ value: [2, 3, 4, 3][i] })),
     ],
   },
   '05-cassette-deck': {
@@ -96,18 +93,18 @@ export const PREVIEWS: Record<string, Preview> = {
     ],
   },
   '06-drag-and-drop': {
-    title: 'Pick up, drag over three slots (each its own note), drop; again with a swap; one put back; an auto-filled last slot',
+    title: 'Pick up, drag over three slots (each its own tick), put down; again with a swap; one put back; an auto-filled last slot',
     seconds: 7.5,
     events: [
       { name: 'pickup', at: 0.2 },
-      ...seq('hover', [0.55, 0.85, 1.15], (i) => ({ note: targetNote(`slot:${i + 1}`, 6, 11) })),
-      { name: 'drop', params: { note: 10 }, at: 1.55 },
+      ...seq('hover', [0.55, 0.85, 1.15], (i) => ({ note: targetNote(`slot:${i + 1}`, 0, 7) })),
+      { name: 'drop', at: 1.55 },
       { name: 'pickup', at: 2.4 },
-      ...seq('hover', [2.75, 3.05], (i) => ({ note: targetNote(`slot:${2 - i}`, 6, 11) })),
-      { name: 'swap', params: { note: 11 }, at: 3.45 },
+      ...seq('hover', [2.75, 3.05], (i) => ({ note: targetNote(`slot:${2 - i}`, 0, 7) })),
+      { name: 'swap', at: 3.45 },
       { name: 'pickup', at: 4.3 },
       { name: 'putBack', at: 4.9 },
-      { name: 'autoFill', params: { note: 12 }, at: 6.0 },
+      { name: 'autoFill', at: 6.0 },
     ],
   },
   '07-card-shuffle': {
@@ -126,7 +123,7 @@ export const PREVIEWS: Record<string, Preview> = {
     ],
   },
   '09-score-reveal': {
-    title: 'A reveal: votes called out (drum roll), land, bars rise with ticks; a metric; a penalty; skip zip; winners',
+    title: 'A reveal: votes called out (drum roll), land, counters tick up; a metric; a penalty ticking down; back to zero; skip; winners',
     seconds: 9.5,
     events: [
       { name: 'callout', params: { hold: 0.85 }, at: 0.3 },
@@ -144,12 +141,12 @@ export const PREVIEWS: Record<string, Preview> = {
     ],
   },
   '10-game-over': {
-    title: 'The final scoreboard: winners with the chord and confetti',
+    title: "The final scoreboard: the winners' chord opening up",
     seconds: 3,
     events: [{ name: 'winners', params: { final: true }, at: 0.15 }],
   },
   '11-new-game-and-next-round': {
-    title: 'New game (falls away, card drops and bounces, clears) then next round 2 (launches up, card rises with a ding)',
+    title: 'New game (falls away, the card lands with a low chord, clears), then round 2 (launches up, the card arrives with a chord)',
     seconds: 5,
     events: [
       { name: 'newGame', params: { cardIn: 0.36, hold: 1 }, at: 0.15 },
@@ -157,7 +154,7 @@ export const PREVIEWS: Record<string, Preview> = {
     ],
   },
   '12-opening-jingle': {
-    title: 'The opening jingle: "State · your · Case!" and the gavel',
+    title: 'The opening: a rise, the gavel twice (order, order), a warm open chord',
     seconds: 2.6,
     events: [{ name: 'jingle', at: 0.15 }],
   },
@@ -168,7 +165,7 @@ export const PREVIEWS: Record<string, Preview> = {
       ...seq('dice', [0.15, 0.9]),
       { name: 'popup', params: { open: true }, at: 1.8 },
       { name: 'popup', params: { open: false }, at: 2.4 },
-      { name: 'nameAdd', params: { note: 6 }, at: 3.0 },
+      { name: 'nameAdd', at: 3.0 },
       { name: 'poof', at: 3.5 },
       { name: 'sideSwap', at: 4.1 },
       { name: 'stamp', at: 4.8 },

@@ -1,286 +1,451 @@
-// The game's sounds, one `Voice` each (see synth.ts). They are quiet and short, in D major
-// pentatonic, and vary from play to play through the seeded `o.rand`. Anything a voice needs to
-// know about the moment (which note a button is on, how long a bar grows) comes in its params;
-// the choosing of those lives in variation.ts / index.ts.
-import { PENTATONIC, between, bell, chance, detune, mallet, midiHz, noise, pick, swell, tone, type Out, type Voice } from './synth'
+// The game's sounds, one `Voice` each (see synth.ts). An adult party game's: tactile and solid
+// (knocks, clicks and clacks modelled on real plastic, wood and metal), quiet and short, with a
+// few warm musical moments (the jingle, the winners). Every hit varies a little from play to play
+// through the seeded `o.rand`; anything a voice needs to know about the moment comes in its params,
+// and the choosing of those lives in variation.ts / index.ts.
+import { between, bell, detune, hit, keys, midiHz, noise, swell, tone, type Mode, type Out, type Voice } from './synth'
 
-const note = (i: number) => midiHz(PENTATONIC[Math.max(0, Math.min(PENTATONIC.length - 1, i))])
+const D3 = midiHz(50)
+const chord = (root: number, steps: readonly number[]) => steps.map((s) => root * 2 ** (s / 12))
 
 // ------------------------------------------------------------------------------------------
 // Buttons
 
 /**
- * The 3D button going down: a soft, dark "bmp" that sinks in pitch, an octave under the "bloop"
- * its release will make (`note`: a PENTATONIC index).
+ * A 3D button's key going down: a deep, rounded "thock", like a good mechanical key bottoming
+ * out. Three cap shapes (`profile`) take turns, and every hit's resonances shift a little.
  */
-export const bubblePress: Voice<{ note: number }> = (o, t, p) => {
-  const r = o.rand
-  const f = detune(r, note(p.note) / 2, 10)
-  tone(o, t, { f: f * 1.18, f2: f * between(r, 0.82, 0.9), glide: between(r, 0.03, 0.045), d: between(r, 0.07, 0.09), gain: 0.15, filter: { type: 'lowpass', f: 1500 }, pan: between(r, -0.08, 0.08), verb: 0.04 })
-  noise(o, t, { d: 0.01, gain: 0.018, filter: { type: 'bandpass', f: between(r, 1400, 2200), q: 1.4 } })
+const PRESS: readonly (readonly Mode[])[] = [
+  [
+    { f: 190, d: 0.045, a: 1, drop: 0.12 },
+    { f: 470, d: 0.03, a: 0.42 },
+    { f: 1150, d: 0.014, a: 0.16 },
+    { f: 2600, d: 0.006, a: 0.06 },
+  ],
+  [
+    { f: 172, d: 0.05, a: 1, drop: 0.1 },
+    { f: 520, d: 0.028, a: 0.38 },
+    { f: 1320, d: 0.012, a: 0.14 },
+    { f: 2900, d: 0.005, a: 0.05 },
+  ],
+  [
+    { f: 208, d: 0.04, a: 1, drop: 0.14 },
+    { f: 440, d: 0.032, a: 0.45 },
+    { f: 980, d: 0.016, a: 0.18 },
+    { f: 2300, d: 0.007, a: 0.07 },
+  ],
+]
+export const keyDown: Voice<{ profile: number }> = (o, t, p) => {
+  hit(o, t, { modes: PRESS[p.profile % PRESS.length], noise: { a: 0.35, d: 0.006, lp: 2500, hp: 150 }, gain: 0.24, drive: 1.2, vary: 0.05, verb: 0.02 })
 }
 
-/** Which bubble a release makes. */
-export type BubbleKind = 'bloop' | 'plink' | 'pop'
-
-/**
- * The 3D button coming back up (the click): a bubble rising to the surface. Three kinds — a round
- * "bloop", a water-drop "plink" and a short "pop" — each with its own random rise, length and
- * colour, and now and then a little second bubble after it.
- */
-export const bubbleRelease: Voice<{ note: number; kind: BubbleKind }> = (o, t, p) => {
-  const r = o.rand
-  const f = detune(r, note(p.note), 12)
-  const pan = between(r, -0.12, 0.12)
-  if (p.kind === 'plink') {
-    // A drop: a quick dip, then the rise.
-    const osc = o.ctx.createOscillator()
-    osc.frequency.setValueAtTime(f * 1.45, t)
-    osc.frequency.exponentialRampToValueAtTime(f, t + 0.012)
-    osc.frequency.exponentialRampToValueAtTime(f * between(r, 1.6, 1.9), t + between(r, 0.05, 0.07))
-    const g = o.ctx.createGain()
-    g.gain.value = 0
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.19, t + 0.003)
-    g.gain.setTargetAtTime(0, t + 0.003, between(r, 0.1, 0.13) / 6.9)
-    const lp = o.ctx.createBiquadFilter()
-    lp.type = 'lowpass'
-    lp.frequency.value = 4200
-    osc.connect(g).connect(lp).connect(o.dest)
-    if (o.verb) {
-      const send = o.ctx.createGain()
-      send.gain.value = 0.07
-      lp.connect(send).connect(o.verb)
-    }
-    osc.start(t)
-    osc.stop(t + 0.2)
-  } else if (p.kind === 'pop') {
-    tone(o, t, { f: f * 1.1, f2: f * between(r, 2.4, 2.9), glide: between(r, 0.02, 0.03), d: between(r, 0.05, 0.065), gain: 0.17, pan, verb: 0.08, filter: { type: 'lowpass', f: 5000 } })
-    noise(o, t, { d: 0.008, gain: 0.05, filter: { type: 'bandpass', f: between(r, 2600, 3600), q: 1.2 }, pan })
-  } else {
-    tone(o, t, { f, f2: f * between(r, 1.75, 2.3), glide: between(r, 0.045, 0.07), d: between(r, 0.1, 0.14), gain: 0.2, pan, verb: 0.07, filter: { type: 'lowpass', f: 4500 } })
-    // A breath of the second harmonic for body.
-    tone(o, t, { type: 'triangle', f: f * 2, f2: f * 4, glide: 0.06, d: 0.05, gain: 0.018, pan })
-  }
-  // Now and then a small bubble follows the big one.
-  if (chance(r, 0.28)) {
-    const f2 = f * pick(r, [1.5, 2, 2.25])
-    tone(o, t + between(r, 0.045, 0.08), { f: f2, f2: f2 * 1.8, glide: 0.035, d: 0.06, gain: 0.07, pan: -pan, verb: 0.12 })
-  }
+/** The key coming back up as it clicks: a lighter, crisper "tock". */
+const RELEASE: readonly (readonly Mode[])[] = [
+  [
+    { f: 330, d: 0.035, a: 0.7 },
+    { f: 820, d: 0.025, a: 0.6 },
+    { f: 1750, d: 0.012, a: 0.3 },
+    { f: 3600, d: 0.005, a: 0.12 },
+  ],
+  [
+    { f: 360, d: 0.03, a: 0.65 },
+    { f: 900, d: 0.022, a: 0.6 },
+    { f: 1950, d: 0.011, a: 0.28 },
+    { f: 4000, d: 0.004, a: 0.1 },
+  ],
+  [
+    { f: 305, d: 0.038, a: 0.75 },
+    { f: 760, d: 0.026, a: 0.55 },
+    { f: 1620, d: 0.013, a: 0.32 },
+    { f: 3300, d: 0.005, a: 0.12 },
+  ],
+]
+export const keyUp: Voice<{ profile: number }> = (o, t, p) => {
+  hit(o, t, { modes: RELEASE[p.profile % RELEASE.length], noise: { a: 0.4, d: 0.003, lp: 6000, hp: 1200 }, gain: 0.17, vary: 0.06, verb: 0.03 })
 }
 
-/** Tapping a button that can't be pressed: a muffled "nuh-uh". */
+/** Tapping a button that can't be pressed: two muffled, dead knocks. */
 export const denied: Voice = (o, t) => {
-  const r = o.rand
-  const f = between(r, 190, 205)
-  tone(o, t, { type: 'triangle', f, f2: f * 0.86, glide: 0.08, d: 0.11, gain: 0.11, filter: { type: 'lowpass', f: 800 } })
-  tone(o, t + 0.09, { type: 'triangle', f: f * 0.84, f2: f * 0.74, glide: 0.09, d: 0.13, gain: 0.09, filter: { type: 'lowpass', f: 700 } })
+  const knock = (at: number, k: number, gain: number) =>
+    hit(o, at, {
+      modes: [
+        { f: 135 * k, d: 0.05, a: 1, drop: 0.1 },
+        { f: 290 * k, d: 0.035, a: 0.5 },
+        { f: 600 * k, d: 0.02, a: 0.2 },
+      ],
+      noise: { a: 0.3, d: 0.008, lp: 900 },
+      gain,
+      drive: 1.3,
+    })
+  knock(t, 1, 0.2)
+  knock(t + 0.075, 0.92, 0.14)
 }
 
-/** A light tap for flat buttons (menu rows, icons): a small wooden tick. */
+/** A flat button (menu rows, icons): a small, dry tick (`pitch` moves its resonances). */
 export const tick: Voice<{ pitch?: number }> = (o, t, p) => {
-  const r = o.rand
-  const f = p.pitch ?? between(r, 1700, 2300)
-  mallet(o, t, { f, d: between(r, 0.03, 0.045), gain: 0.07, verb: 0.03, kind: 'wood' })
-  noise(o, t, { d: 0.005, gain: 0.025, filter: { type: 'highpass', f: 3000 } })
+  const k = (p.pitch ?? 1250) / 1250
+  hit(o, t, {
+    modes: [
+      { f: 1250 * k, d: 0.018, a: 0.7 },
+      { f: 2650 * k, d: 0.01, a: 0.45 },
+      { f: 540 * k, d: 0.022, a: 0.35 },
+      { f: 5100 * k, d: 0.004, a: 0.15 },
+    ],
+    noise: { a: 0.35, d: 0.0025, hp: 2500 },
+    gain: 0.11,
+    vary: 0.07,
+  })
 }
 
-/** The back arrow: a bubble in reverse, sinking. */
+/** The back arrow: a breath of air pulled back, then a low tock. */
 export const back: Voice = (o, t) => {
-  const r = o.rand
-  const f = between(r, 420, 500)
-  tone(o, t, { f: f * 1.8, f2: f, glide: between(r, 0.06, 0.08), d: 0.12, gain: 0.15, filter: { type: 'lowpass', f: 2500 }, verb: 0.08 })
-  noise(o, t, { d: 0.008, gain: 0.02, filter: { type: 'bandpass', f: 2000, q: 1.5 } })
+  swell(o, t, { rise: 0.025, fall: 0.07, gain: 0.03, filter: { type: 'bandpass', f: 1600, f2: 700, sweep: 0.09, q: 1.2 } })
+  hit(o, t + 0.02, {
+    modes: [
+      { f: 280, d: 0.03, a: 0.8 },
+      { f: 690, d: 0.022, a: 0.5 },
+      { f: 1500, d: 0.012, a: 0.25 },
+    ],
+    noise: { a: 0.3, d: 0.003, hp: 800 },
+    gain: 0.15,
+    vary: 0.06,
+  })
 }
 
-/** The side menu sliding out (`open`) or back: a short swish with a soft tock as it settles. */
+/** The side menu sliding out (`open`) or back: a swish, and a soft knock as it settles. */
 export const menuSlide: Voice<{ open: boolean }> = (o, t, p) => {
-  const r = o.rand
   swell(o, t, {
     rise: 0.05,
     fall: 0.2,
-    gain: 0.045,
-    filter: p.open ? { type: 'bandpass', f: 500, f2: 2400, sweep: 0.22, q: 1.1 } : { type: 'bandpass', f: 2400, f2: 600, sweep: 0.18, q: 1.1 },
+    gain: 0.04,
+    filter: p.open ? { type: 'bandpass', f: 500, f2: 2200, sweep: 0.22, q: 1.1 } : { type: 'bandpass', f: 2200, f2: 600, sweep: 0.18, q: 1.1 },
     pan: p.open ? 0.35 : 0.25,
   })
-  mallet(o, t + (p.open ? 0.2 : 0.13), { f: p.open ? between(r, 680, 720) : between(r, 520, 560), d: 0.06, gain: 0.04, pan: 0.3 })
+  hit(o, t + (p.open ? 0.2 : 0.13), {
+    modes: [
+      { f: 240, d: 0.04, a: 0.8 },
+      { f: 610, d: 0.025, a: 0.4 },
+    ],
+    noise: { a: 0.25, d: 0.004, lp: 3000 },
+    gain: 0.1,
+    pan: 0.3,
+  })
 }
 
-/** A setting's thumb: a flick as it hops, and a two-note tock as it lands, up for on, down for off. */
+/** A setting's thumb: a flick as it hops, and a switch snapping over as it lands (lower for off). */
 export const toggle: Voice<{ on: boolean; land: number }> = (o, t, p) => {
-  const r = o.rand
-  noise(o, t, { d: 0.03, gain: 0.035, filter: { type: 'bandpass', f: 2600, f2: 5200, sweep: 0.03, q: 1.3 } })
-  const [a, b] = p.on ? [note(8), note(10)] : [note(8), note(5)]
-  mallet(o, t + p.land, { f: detune(r, a, 8), d: 0.09, gain: 0.07, verb: 0.08 })
-  mallet(o, t + p.land + 0.065, { f: detune(r, b, 8), d: 0.13, gain: 0.07, verb: 0.08 })
+  hit(o, t, {
+    modes: [
+      { f: 2400, d: 0.006, a: 0.5 },
+      { f: 4700, d: 0.004, a: 0.3 },
+    ],
+    noise: { a: 0.4, d: 0.002, hp: 3000 },
+    gain: 0.07,
+  })
+  const k = p.on ? 1 : 0.8
+  hit(o, t + p.land, {
+    modes: [
+      { f: 1900 * k, d: 0.014, a: 0.7 },
+      { f: 3800 * k, d: 0.007, a: 0.35 },
+      { f: 420 * k, d: 0.025, a: 0.5 },
+    ],
+    noise: { a: 0.5, d: 0.003, hp: 1500 },
+    gain: 0.16,
+  })
+  hit(o, t + p.land + 0.018, { modes: [{ f: 2500 * k, d: 0.008, a: 0.5 }], gain: 0.06 })
 }
 
-/** A count's − / + key: a tick that climbs with the value. */
-export const step: Voice<{ note: number }> = (o, t, p) => {
-  mallet(o, t, { f: note(p.note), d: 0.08, gain: 0.07, verb: 0.06 })
-}
+/** A count's − / + key: a tick a shade higher as the count goes up (`value`: 1–5). */
+export const step: Voice<{ value: number }> = (o, t, p) => tick(o, t, { pitch: 1050 * (1 + 0.07 * p.value) })
 
 /** A tab or language row: click-clack. */
 export const tab: Voice = (o, t) => {
-  const r = o.rand
-  noise(o, t, { d: 0.005, gain: 0.07, filter: { type: 'bandpass', f: between(r, 2300, 2800), q: 1.5 } })
-  mallet(o, t, { f: between(r, 1250, 1450), d: 0.035, gain: 0.05, kind: 'wood' })
-  noise(o, t + between(r, 0.028, 0.038), { d: 0.004, gain: 0.035, filter: { type: 'bandpass', f: 3200, q: 1.5 } })
+  tick(o, t, { pitch: 1400 })
+  tick(o, t + 0.03, { pitch: 1100 })
 }
 
 // ------------------------------------------------------------------------------------------
 // Cassette deck (DM screen)
 
 /**
- * A deck key going down: the contact click, the plastic clack of the key's body, the thunk of the
- * mechanism, and the tick of the key reaching the end of its travel. `heavy`: Stop.
+ * A deck key going down, as a real piano-key deck does it: the finger meets the plastic key top
+ * (a tick and the scrape of its travel), the key bottoms out and the mechanism engages
+ * ("ka-CHUNK", two impacts a few ms apart) and the metal frame rings for a moment. `heavy`: Stop.
  */
 export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
   const r = o.rand
-  noise(o, t, { d: 0.005, gain: 0.2, filter: { type: 'bandpass', f: between(r, 3000, 4200), q: 1.4 } })
-  noise(o, t + 0.001, { d: between(r, 0.035, 0.05), gain: p.heavy ? 0.16 : 0.12, filter: { type: 'bandpass', f: between(r, 850, 1250), q: 5 } })
-  tone(o, t, { type: 'triangle', f: between(r, 105, 130), f2: 68, glide: 0.04, d: 0.08, gain: p.heavy ? 0.3 : 0.22, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t + between(r, 0.02, 0.032), { d: 0.004, gain: 0.1, filter: { type: 'bandpass', f: between(r, 2000, 2500), q: 2 } })
+  hit(o, t, {
+    modes: [
+      { f: 2600, d: 0.008, a: 0.5 },
+      { f: 4300, d: 0.005, a: 0.35 },
+      { f: 1500, d: 0.01, a: 0.25 },
+    ],
+    noise: { a: 0.4, d: 0.003, hp: 2000 },
+    gain: 0.06,
+    vary: 0.08,
+  })
+  swell(o, t + 0.004, { rise: 0.012, fall: 0.03, gain: 0.02, filter: { type: 'bandpass', f: 2200, q: 1.5 } })
+  const at = t + between(r, 0.028, 0.04)
+  hit(o, at, {
+    modes: [
+      { f: 150, d: 0.05, a: 1, drop: 0.15 },
+      { f: 330, d: 0.04, a: 0.7 },
+      { f: 760, d: 0.03, a: 0.55 },
+      { f: 1480, d: 0.02, a: 0.4 },
+      { f: 3100, d: 0.01, a: 0.25 },
+    ],
+    noise: { a: 0.9, d: 0.008, lp: 5000, hp: 300 },
+    gain: p.heavy ? 0.26 : 0.2,
+    drive: 1.5,
+    vary: 0.06,
+  })
+  hit(o, at + between(r, 0.01, 0.016), {
+    modes: [
+      { f: 520, d: 0.03, a: 0.8 },
+      { f: 1150, d: 0.02, a: 0.5 },
+      { f: 2500, d: 0.012, a: 0.35 },
+    ],
+    noise: { a: 0.6, d: 0.004, hp: 800 },
+    gain: p.heavy ? 0.14 : 0.1,
+    vary: 0.08,
+  })
+  hit(o, at, {
+    modes: [
+      { f: 2950, d: 0.08, a: 0.3 },
+      { f: 4650, d: 0.06, a: 0.2 },
+      { f: 6900, d: 0.04, a: 0.12 },
+    ],
+    gain: 0.025,
+    vary: 0.04,
+  })
 }
 
-/** A key catching in its latch (Play, Pause): a small metallic snick. */
+/** Let go, a key rises a hair and catches in its latch (Play, Pause, Stop): a small metal snick. */
 export const deckLatch: Voice = (o, t) => {
-  const r = o.rand
-  const f = between(r, 2900, 3400)
-  tone(o, t, { f, d: 0.03, gain: 0.025 })
-  tone(o, t, { f: f * 1.52, d: 0.02, gain: 0.015 })
-  noise(o, t, { d: 0.003, gain: 0.07, filter: { type: 'highpass', f: 5000 } })
+  hit(o, t, {
+    modes: [
+      { f: 5300, d: 0.006, a: 0.5 },
+      { f: 7800, d: 0.004, a: 0.3 },
+      { f: 1900, d: 0.01, a: 0.3 },
+    ],
+    noise: { a: 0.5, d: 0.002, hp: 4000 },
+    gain: 0.05,
+    vary: 0.05,
+  })
 }
 
-/** A latched key springing back up: a click, a faint spring and a light thunk. */
+/** A latched key let out: the latch lets go, the key springs up against its stop, the spring twangs faintly. */
 export const deckRelease: Voice = (o, t) => {
-  const r = o.rand
-  noise(o, t, { d: 0.004, gain: 0.11, filter: { type: 'bandpass', f: between(r, 2600, 3100), q: 1.6 } })
-  tone(o, t, { f: between(r, 2100, 2400), f2: 1700, glide: 0.06, d: 0.07, gain: 0.012, vibrato: [70, 60] })
-  tone(o, t + 0.006, { type: 'triangle', f: between(r, 150, 175), f2: 115, glide: 0.03, d: 0.05, gain: 0.09, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t + 0.004, { d: 0.025, gain: 0.05, filter: { type: 'bandpass', f: between(r, 1000, 1300), q: 4 } })
+  deckLatch(o, t)
+  hit(o, t + 0.012, {
+    modes: [
+      { f: 1250, d: 0.025, a: 0.8 },
+      { f: 2700, d: 0.015, a: 0.5 },
+      { f: 480, d: 0.03, a: 0.5 },
+      { f: 5200, d: 0.006, a: 0.2 },
+    ],
+    noise: { a: 0.7, d: 0.004, hp: 1000 },
+    gain: 0.12,
+    vary: 0.08,
+  })
+  hit(o, t + 0.012, {
+    modes: [
+      { f: 880, d: 0.12, a: 0.25 },
+      { f: 1780, d: 0.09, a: 0.15 },
+    ],
+    gain: 0.025,
+    vary: 0.05,
+  })
 }
 
-/** The tape transport starting (`on`) or winding down: a little motor whirr. */
+/** The tape transport running up (`on`) or winding down: a soft, fluttering motor. */
 export const motor: Voice<{ on: boolean }> = (o, t, p) => {
-  const [a, b] = p.on ? [38, 92] : [92, 34]
-  tone(o, t, { type: 'sawtooth', f: a, f2: b, glide: p.on ? 0.3 : 0.38, a: p.on ? 0.06 : 0.005, d: p.on ? 0.42 : 0.42, gain: 0.045, filter: { type: 'lowpass', f: p.on ? 300 : 900, f2: p.on ? 900 : 260, sweep: 0.35 } })
-  tone(o, t, { f: a * 5.2, f2: b * 5.2, glide: 0.32, a: p.on ? 0.08 : 0.005, d: 0.38, gain: 0.01 })
+  const { ctx } = o
+  const src = ctx.createBufferSource()
+  src.buffer = o.noise
+  src.loop = true
+  const bp = ctx.createBiquadFilter()
+  bp.type = 'bandpass'
+  bp.Q.value = 3.5
+  bp.frequency.setValueAtTime(p.on ? 260 : 620, t)
+  bp.frequency.exponentialRampToValueAtTime(p.on ? 620 : 220, t + 0.35)
+  const flutter = ctx.createGain()
+  flutter.gain.value = 0.6
+  const lfo = ctx.createOscillator()
+  lfo.frequency.value = 16
+  const depth = ctx.createGain()
+  depth.gain.value = 0.4
+  lfo.connect(depth).connect(flutter.gain)
+  const g = ctx.createGain()
+  g.gain.value = 0
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(0.03, t + (p.on ? 0.08 : 0.01))
+  g.gain.setTargetAtTime(0, t + (p.on ? 0.2 : 0.05), 0.1)
+  src.connect(bp).connect(flutter).connect(g).connect(o.dest)
+  src.start(t, o.rand())
+  lfo.start(t)
+  src.stop(t + 0.7)
+  lfo.stop(t + 0.7)
+  tone(o, t, { type: 'sawtooth', f: p.on ? 32 : 58, f2: p.on ? 58 : 28, glide: 0.3, a: 0.04, d: 0.45, gain: 0.03, filter: { type: 'lowpass', f: 260 } })
+}
+
+/** A cassette clattering: the box's few loose parts. */
+function rattle(o: Out, t: number, gain: number, count = 3) {
+  const r = o.rand
+  let at = t
+  for (let i = 0; i < count; i++) {
+    hit(o, at, {
+      modes: [
+        { f: between(r, 1800, 2600), d: 0.01, a: 0.6 },
+        { f: between(r, 3600, 4800), d: 0.006, a: 0.3 },
+      ],
+      noise: { a: 0.3, d: 0.002, hp: 2000 },
+      gain: gain * (1 - i / (count + 1)),
+    })
+    at += between(r, 0.012, 0.022)
+  }
 }
 
 /**
- * One group's tape out and the next one in, over `duration` (the swap's 0.9 s): the eject, the
- * tape swished away, the counter rewinding (fast-wind chatter), the next tape swished in and its
- * clack as it drops into the well. Without `incoming` (the last group), just the tape going out.
+ * One team's tape out and the next one in, over `duration` (the swap's 0.9 s): the eject lets go
+ * and the cassette pops up with a clatter, it is slid away, the counter rewinds (a fast-wind whine
+ * with tape hiss), the next cassette slides in and drops into the well with a clack. Without
+ * `incoming` (the last team), just the tape going out.
  */
 export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p) => {
-  const r = o.rand
   const { ctx } = o
-  // Eject: the spring lets go and the tape pops up.
-  noise(o, t, { d: 0.005, gain: 0.12, filter: { type: 'bandpass', f: 2800, q: 1.5 } })
-  tone(o, t, { type: 'triangle', f: between(r, 140, 160), f2: 92, glide: 0.05, d: 0.09, gain: 0.18, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t + 0.01, { d: 0.06, gain: 0.08, filter: { type: 'bandpass', f: between(r, 950, 1150), q: 4 } })
-  tone(o, t + 0.01, { f: 520, f2: 900, glide: 0.06, d: 0.08, gain: 0.03, verb: 0.05 })
-  // Pulled away to the left.
-  swell(o, t + 0.2, { rise: 0.1, fall: 0.26, gain: 0.05, filter: { type: 'bandpass', f: 2300, f2: 650, sweep: 0.34, q: 1.1 }, pan: -0.35 })
+  hit(o, t, {
+    modes: [
+      { f: 170, d: 0.05, a: 0.8, drop: 0.12 },
+      { f: 420, d: 0.035, a: 0.6 },
+      { f: 1050, d: 0.025, a: 0.5 },
+      { f: 2300, d: 0.012, a: 0.3 },
+    ],
+    noise: { a: 0.8, d: 0.006, lp: 5000, hp: 400 },
+    gain: 0.18,
+    drive: 1.3,
+  })
+  rattle(o, t + 0.05, 0.05, 3)
+  swell(o, t + 0.2, { rise: 0.1, fall: 0.24, gain: 0.035, filter: { type: 'bandpass', f: 2000, f2: 800, sweep: 0.34, q: 1.3 }, pan: -0.35 })
   if (!p.incoming) return
-  // The counter rewinding: a whining, chattering fast-wind.
   const d = p.duration
-  const osc = ctx.createOscillator()
-  osc.type = 'sawtooth'
-  osc.frequency.setValueAtTime(260, t + 0.05)
-  osc.frequency.exponentialRampToValueAtTime(820, t + d * 0.55)
-  osc.frequency.exponentialRampToValueAtTime(560, t + d * 0.95)
-  const bp = ctx.createBiquadFilter()
-  bp.type = 'bandpass'
-  bp.frequency.value = 1400
-  bp.Q.value = 1.6
-  const trem = ctx.createGain()
-  trem.gain.value = 0.5
-  const lfo = ctx.createOscillator()
-  lfo.frequency.setValueAtTime(18, t)
-  lfo.frequency.linearRampToValueAtTime(34, t + d * 0.6)
-  const lfoDepth = ctx.createGain()
-  lfoDepth.gain.value = 0.45
-  lfo.connect(lfoDepth).connect(trem.gain)
+  const whine = ctx.createOscillator()
+  whine.type = 'triangle'
+  whine.frequency.setValueAtTime(520, t + 0.05)
+  whine.frequency.exponentialRampToValueAtTime(1250, t + d * 0.6)
+  whine.frequency.exponentialRampToValueAtTime(900, t + d * 0.95)
+  const vib = ctx.createOscillator()
+  vib.frequency.value = 9
+  const vibDepth = ctx.createGain()
+  vibDepth.gain.value = 18
+  vib.connect(vibDepth).connect(whine.detune)
   const g = ctx.createGain()
   g.gain.value = 0
   g.gain.setValueAtTime(0, t + 0.05)
-  g.gain.linearRampToValueAtTime(0.022, t + 0.2)
-  g.gain.setValueAtTime(0.022, t + d * 0.8)
+  g.gain.linearRampToValueAtTime(0.012, t + 0.2)
+  g.gain.setValueAtTime(0.012, t + d * 0.8)
   g.gain.linearRampToValueAtTime(0, t + d * 0.97)
-  osc.connect(bp).connect(trem).connect(g).connect(o.dest)
-  for (const n of [osc, lfo]) {
+  whine.connect(g).connect(o.dest)
+  for (const n of [whine, vib]) {
     n.start(t)
     n.stop(t + d + 0.05)
   }
-  // Slid in from the right, held over the well…
-  swell(o, t + 0.36, { rise: 0.14, fall: 0.24, gain: 0.045, filter: { type: 'bandpass', f: 700, f2: 2200, sweep: 0.34, q: 1.1 }, pan: 0.35 })
-  // …and dropped into it.
+  swell(o, t + 0.08, { rise: 0.2, fall: d * 0.6, gain: 0.012, filter: { type: 'highpass', f: 4000 } })
+  swell(o, t + 0.36, { rise: 0.14, fall: 0.22, gain: 0.03, filter: { type: 'bandpass', f: 800, f2: 2000, sweep: 0.34, q: 1.3 }, pan: 0.35 })
   const land = t + d
-  noise(o, land, { d: between(r, 0.045, 0.06), gain: 0.16, filter: { type: 'bandpass', f: between(r, 850, 1050), q: 4 } })
-  tone(o, land, { type: 'triangle', f: between(r, 118, 132), f2: 72, glide: 0.05, d: 0.1, gain: 0.26, filter: { type: 'lowpass', f: 900 } })
-  noise(o, land + 0.016, { d: 0.004, gain: 0.07, filter: { type: 'bandpass', f: 2500, q: 2 } })
-  noise(o, land + 0.034, { d: 0.004, gain: 0.04, filter: { type: 'bandpass', f: 2900, q: 2 } })
+  hit(o, land, {
+    modes: [
+      { f: 160, d: 0.05, a: 0.9, drop: 0.12 },
+      { f: 380, d: 0.035, a: 0.7 },
+      { f: 900, d: 0.025, a: 0.55 },
+      { f: 1900, d: 0.015, a: 0.4 },
+      { f: 3400, d: 0.008, a: 0.2 },
+    ],
+    noise: { a: 0.9, d: 0.007, lp: 6000, hp: 300 },
+    gain: 0.2,
+    drive: 1.4,
+  })
+  rattle(o, land + 0.018, 0.04, 2)
 }
 
-/** A team's time is up: the motor stops and a small bell rings three times. */
+/** A team's time is up: the transport stops and a small bell rings three times. */
 export const timeUp: Voice = (o, t) => {
   const r = o.rand
   motor(o, t, { on: false })
-  noise(o, t, { d: 0.2, gain: 0.05, filter: { type: 'bandpass', f: 620, q: 2.5 } })
-  for (let i = 0; i < 3; i++) bell(o, t + 0.05 + i * 0.17, { f: detune(r, note(10), 4), d: 0.55, gain: 0.05 - i * 0.008, verb: 0.15 })
+  for (let i = 0; i < 3; i++) bell(o, t + 0.05 + i * 0.18, { f: detune(r, midiHz(86), 4), d: 0.6, gain: 0.045 - i * 0.007, verb: 0.15 })
 }
 
-/** The last seconds of a turn: soft woodblock ticks, a step higher each second (`left`: 5…1). */
-export const countdown: Voice<{ left: number }> = (o, t, p) => {
-  mallet(o, t, { f: note(10 - p.left), d: 0.06, gain: p.left === 1 ? 0.07 : 0.05, kind: 'wood' })
+/** A clock's tick (`k` moves its pitch). */
+function clockTick(o: Out, t: number, gain: number, k = 1) {
+  hit(o, t, {
+    modes: [
+      { f: 1900 * k, d: 0.012, a: 0.6 },
+      { f: 3700 * k, d: 0.006, a: 0.3 },
+      { f: 900 * k, d: 0.015, a: 0.3 },
+    ],
+    noise: { a: 0.4, d: 0.002, hp: 2500 },
+    gain,
+  })
 }
+
+/** The last seconds of a turn: a clock's tick each second (`left`: 5…1), the last one firmer. */
+export const countdown: Voice<{ left: number }> = (o, t, p) => clockTick(o, t, p.left === 1 ? 0.1 : 0.07, p.left === 1 ? 0.85 : 1)
 
 // ------------------------------------------------------------------------------------------
-// Drag and drop
+// Drag and drop: cards on a table
 
-/** A card picked up: a small lift. */
+/** A card on the table: a slap of the card and the knock of the table under it. */
+function slap(o: Out, t: number, gain: number, k = 1) {
+  hit(o, t, {
+    modes: [
+      { f: 165 * k, d: 0.05, a: 1, drop: 0.15 },
+      { f: 410 * k, d: 0.035, a: 0.55 },
+      { f: 950 * k, d: 0.02, a: 0.3 },
+    ],
+    noise: { a: 1.2, d: 0.025, lp: 3500, hp: 500 },
+    gain,
+    drive: 1.2,
+    vary: 0.07,
+  })
+}
+
+/** A card picked up: the soft swipe of it leaving the table. */
 export const pickup: Voice = (o, t) => {
-  const r = o.rand
-  const f = between(r, 500, 560)
-  tone(o, t, { f, f2: f * 1.55, glide: 0.05, d: 0.08, gain: 0.08, filter: { type: 'lowpass', f: 2500 } })
-  noise(o, t, { d: 0.035, gain: 0.018, filter: { type: 'highpass', f: 2500 } })
+  swell(o, t, { rise: 0.01, fall: 0.05, gain: 0.03, filter: { type: 'bandpass', f: 3000, q: 0.9 } })
+  tick(o, t, { pitch: 1700 })
 }
 
-/** Dragged over a new place: a soft tick on its own note (`note`: a PENTATONIC index). */
+/** Dragged over a new place: a soft, muted tick of its own (`note`: semitones up, higher for the first places). */
 export const hover: Voice<{ note: number }> = (o, t, p) => {
-  mallet(o, t, { f: detune(o.rand, note(p.note), 5), d: 0.06, gain: 0.055, verb: 0.05 })
+  const f = 480 * 2 ** (p.note / 12)
+  hit(o, t, {
+    modes: [
+      { f, d: 0.02, a: 0.8 },
+      { f: f * 2.6, d: 0.009, a: 0.35 },
+    ],
+    noise: { a: 0.2, d: 0.002, hp: 1500 },
+    gain: 0.06,
+    vary: 0.02,
+  })
 }
 
-/** A card dropped in place: a plop and a soft landing. */
-export const drop: Voice<{ note: number }> = (o, t, p) => {
-  const r = o.rand
-  const f = detune(r, note(p.note) / 2, 10)
-  tone(o, t, { f: f * 0.9, f2: f * between(r, 1.8, 2.2), glide: between(r, 0.05, 0.07), d: 0.14, gain: 0.2, filter: { type: 'lowpass', f: 2600 }, verb: 0.1 })
-  tone(o, t, { type: 'triangle', f: 130, f2: 70, glide: 0.04, d: 0.07, gain: 0.13, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t, { d: 0.012, gain: 0.03, filter: { type: 'bandpass', f: 1500, q: 1.4 } })
+/** A card put down in its place. */
+export const drop: Voice = (o, t) => slap(o, t, 0.2)
+
+/** Two cards trading places: one slap each. */
+export const swap: Voice = (o, t) => {
+  slap(o, t, 0.18)
+  slap(o, t + 0.085, 0.13, 1.12)
 }
 
-/** Two cards trading places: a plop each way. */
-export const swap: Voice<{ note: number }> = (o, t, p) => {
-  drop(o, t, p)
-  drop(o, t + 0.085, { note: p.note + 2 })
-}
-
-/** A card going back where it came from: a falling whoop and a light landing. */
+/** A card going back where it came from: a swish and a lighter landing. */
 export const putBack: Voice = (o, t) => {
-  const r = o.rand
-  const f = between(r, 700, 800)
-  tone(o, t, { f, f2: f / 2, glide: 0.14, d: 0.17, gain: 0.08, filter: { type: 'lowpass', f: 1800 } })
-  tick(o, t + 0.16, { pitch: between(r, 1300, 1500) })
+  swell(o, t, { rise: 0.03, fall: 0.12, gain: 0.03, filter: { type: 'bandpass', f: 2200, f2: 1000, sweep: 0.14, q: 1.2 } })
+  slap(o, t + 0.14, 0.1, 1.15)
 }
 
-/** A card gliding into a ballot's last slot by itself: a little chime as it lands. */
-export const autoFill: Voice<{ note: number }> = (o, t, p) => {
-  mallet(o, t, { f: note(p.note + 3), d: 0.35, gain: 0.05, verb: 0.2, kind: 'glass' })
-  drop(o, t, p)
-}
+/** A card gliding into a ballot's last slot by itself, landing. */
+export const autoFill: Voice = (o, t) => slap(o, t, 0.16, 1.05)
 
 /** Cards flying to new places (Assign Groups' Shuffle / All Solo): a riffle, then their landings. */
 export const riffle: Voice<{ count: number; stagger: number; flight: number }> = (o, t, p) => {
@@ -289,106 +454,126 @@ export const riffle: Voice<{ count: number; stagger: number; flight: number }> =
   for (let i = 0; i < n; i++) {
     const at = t + i * p.stagger
     noise(o, at, { d: 0.025, gain: 0.07, filter: { type: 'bandpass', f: between(r, 2600, 4000), q: 1.6 }, pan: between(r, -0.3, 0.3) })
-    mallet(o, at + p.flight, { f: note(5 + (i % 6)), d: 0.06, gain: 0.05, pan: between(r, -0.2, 0.2) })
+    slap(o, at + p.flight, 0.05, between(r, 0.95, 1.2))
   }
 }
 
 // ------------------------------------------------------------------------------------------
 // Little extras
 
-/** The topic dice: a handful of tumbling clicks that slow down, then settle. */
+/** The topic dice: dice tumbling on the table, slowing, then settling. */
 export const dice: Voice = (o, t) => {
   const r = o.rand
   const hits = 6 + Math.floor(r() * 4)
   let at = t
-  let gap = between(r, 0.025, 0.035)
+  let gap = between(r, 0.03, 0.04)
   for (let i = 0; i < hits; i++) {
     const level = 1 - (i / hits) * 0.6
-    mallet(o, at, { f: between(r, 1900, 3600), d: 0.025, gain: 0.07 * level, pan: between(r, -0.3, 0.3), kind: 'plastic' })
-    noise(o, at, { d: 0.02, gain: 0.03 * level, filter: { type: 'bandpass', f: between(r, 600, 900), q: 3 } })
+    hit(o, at, {
+      modes: [
+        { f: between(r, 2200, 3600), d: 0.015, a: 0.6 },
+        { f: between(r, 4500, 6500), d: 0.008, a: 0.3 },
+        { f: between(r, 900, 1300), d: 0.02, a: 0.35 },
+      ],
+      noise: { a: 0.3, d: 0.002, hp: 1500 },
+      gain: 0.07 * level,
+      pan: between(r, -0.3, 0.3),
+    })
     at += gap * between(r, 0.7, 1.3)
     gap *= between(r, 1.05, 1.25)
   }
 }
 
-/** A popup appearing (`open`) or going: a bubble up, or down. */
+/** A popup appearing (`open`) or going: a soft thump with a breath of air. */
 export const popup: Voice<{ open: boolean }> = (o, t, p) => {
-  const r = o.rand
-  const f = detune(r, note(p.open ? 7 : 8), 8)
-  tone(o, t, { f: p.open ? f : f * 1.6, f2: p.open ? f * 1.7 : f, glide: 0.07, d: 0.12, gain: 0.1, verb: 0.15, filter: { type: 'lowpass', f: 4000 } })
-  swell(o, t, { rise: 0.03, fall: 0.1, gain: 0.02, filter: { type: 'bandpass', f: p.open ? 900 : 2200, f2: p.open ? 2200 : 900, sweep: 0.1, q: 1 } })
+  swell(o, t, { rise: 0.03, fall: 0.1, gain: 0.02, filter: { type: 'bandpass', f: p.open ? 700 : 1800, f2: p.open ? 1800 : 700, sweep: 0.1, q: 1 } })
+  hit(o, t + (p.open ? 0.06 : 0), {
+    modes: [
+      { f: 160, d: 0.06, a: 1, drop: 0.1 },
+      { f: 420, d: 0.03, a: 0.3 },
+    ],
+    noise: { a: 0.2, d: 0.006, lp: 1500 },
+    gain: p.open ? 0.12 : 0.08,
+  })
 }
 
-/** A name added to the list: a bright pop. */
-export const nameAdd: Voice<{ note: number }> = (o, t, p) => bubbleRelease(o, t, { note: p.note + 2, kind: 'pop' })
+/** A name added to the list. */
+export const nameAdd: Voice = (o, t) => keyUp(o, t, { profile: 1 })
 
 /** A name removed: a soft poof. */
 export const poof: Voice = (o, t) => {
-  const r = o.rand
   noise(o, t, { a: 0.01, d: 0.18, gain: 0.07, filter: { type: 'lowpass', f: 1600, f2: 300, sweep: 0.16 }, rate: 0.7 })
-  tone(o, t, { f: between(r, 480, 540), f2: 240, glide: 0.1, d: 0.11, gain: 0.05 })
 }
 
 /** Two players' sides swapped (Assign Positions): a swish both ways. */
 export const sideSwap: Voice = (o, t) => {
-  swell(o, t, { rise: 0.04, fall: 0.12, gain: 0.04, filter: { type: 'bandpass', f: 1200, f2: 2600, sweep: 0.12, q: 1.2 }, pan: -0.3 })
-  swell(o, t + 0.08, { rise: 0.04, fall: 0.12, gain: 0.04, filter: { type: 'bandpass', f: 2600, f2: 1200, sweep: 0.12, q: 1.2 }, pan: 0.3 })
+  swell(o, t, { rise: 0.04, fall: 0.12, gain: 0.035, filter: { type: 'bandpass', f: 1200, f2: 2600, sweep: 0.12, q: 1.2 }, pan: -0.3 })
+  swell(o, t + 0.08, { rise: 0.04, fall: 0.12, gain: 0.035, filter: { type: 'bandpass', f: 2600, f2: 1200, sweep: 0.12, q: 1.2 }, pan: 0.3 })
   tab(o, t + 0.17)
 }
 
-/** A corruption marked done (or not) on the DM screen: a stamp. The same either way. */
+/** A corruption marked done (or not) on the DM screen: a rubber stamp. The same either way. */
 export const stamp: Voice = (o, t) => {
-  const r = o.rand
-  tone(o, t, { type: 'triangle', f: between(r, 150, 170), f2: 90, glide: 0.04, d: 0.07, gain: 0.12, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t, { d: 0.03, gain: 0.06, filter: { type: 'bandpass', f: between(r, 800, 1000), q: 2.5 } })
-  tick(o, t + 0.01, {})
+  hit(o, t, {
+    modes: [
+      { f: 150, d: 0.05, a: 1, drop: 0.12 },
+      { f: 360, d: 0.03, a: 0.5 },
+      { f: 850, d: 0.02, a: 0.3 },
+    ],
+    noise: { a: 0.8, d: 0.02, lp: 2500, hp: 300 },
+    gain: 0.16,
+    drive: 1.2,
+  })
 }
 
-/** An accusation judged: a bright chime when it was right, a soft "bwomp" when it wasn't. */
+/** An accusation judged: a warm, bright chord when it was right, a low buzzer when it wasn't. */
 export const verdict: Voice<{ correct: boolean }> = (o, t, p) => {
-  const r = o.rand
   if (p.correct) {
-    ;[10, 12, 13].forEach((i, k) => mallet(o, t + k * 0.06, { f: detune(r, note(i), 4), d: 0.35, gain: 0.09, verb: 0.2 }))
-    bell(o, t + 0.12, { f: note(15) / 2, d: 0.8, gain: 0.025, verb: 0.3 })
+    chord(midiHz(69), [0, 5, 9, 12]).forEach((f, i) => keys(o, t + i * 0.025, { f, d: 0.9, gain: 0.05, verb: 0.2, pan: (i - 1.5) * 0.1 }))
+    bell(o, t + 0.05, { f: midiHz(93), d: 0.7, gain: 0.012, verb: 0.3 })
   } else {
-    tone(o, t, { type: 'triangle', f: 233, f2: 207, glide: 0.12, d: 0.18, gain: 0.1, filter: { type: 'lowpass', f: 900 }, vibrato: [7, 25] })
-    tone(o, t + 0.17, { type: 'triangle', f: 196, f2: 165, glide: 0.2, d: 0.3, gain: 0.09, filter: { type: 'lowpass', f: 800 }, vibrato: [6, 35] })
+    stamp(o, t)
+    for (const f of [98, 103.5]) tone(o, t, { type: 'sawtooth', f, a: 0.01, d: 0.34, gain: 0.03, filter: { type: 'lowpass', f: 650 } })
   }
 }
 
 /** The accusing finger's poke. */
-export const poke: Voice = (o, t) => bubbleRelease(o, t, { note: 5, kind: 'pop' })
+export const poke: Voice = (o, t) => keyDown(o, t, { profile: 2 })
 
-/** The pack carousel settling on a pack: a card sliding into place. */
+/** The pack carousel settling on a pack: the card sliding into place. */
 export const packSettle: Voice = (o, t) => {
   swell(o, t, { rise: 0.03, fall: 0.12, gain: 0.025, filter: { type: 'bandpass', f: 1800, f2: 900, sweep: 0.12, q: 1.2 } })
-  tick(o, t + 0.09, { pitch: 1500 })
+  slap(o, t + 0.09, 0.07, 1.1)
 }
 
 // ------------------------------------------------------------------------------------------
 // The corruption card
 
 /**
- * The card flipped over (`reveal`) or back. Deliberately the same for every corruption, and for
- * none: someone across the table must not be able to hear which card a player got.
+ * The card flipped over (`reveal`) or back: the flick of a card, and on the reveal a low,
+ * secretive hum. Deliberately the same for every corruption, and for none: someone across the
+ * table must not be able to hear which card a player got.
  */
 export const cardFlip: Voice<{ reveal: boolean }> = (o, t, p) => {
   const r = o.rand
   noise(o, t, { d: 0.07, gain: p.reveal ? 0.09 : 0.06, filter: { type: 'bandpass', f: 1700, f2: 4600, sweep: 0.06, q: 1.3 } })
-  noise(o, t + 0.1, { d: 0.006, gain: p.reveal ? 0.04 : 0.025, filter: { type: 'highpass', f: 3000 } })
+  hit(o, t + 0.1, { modes: [{ f: 2300, d: 0.008, a: 0.5 }], noise: { a: 0.4, d: 0.002, hp: 3000 }, gain: p.reveal ? 0.05 : 0.03 })
   if (!p.reveal) return
-  // A hushed, secretive glimmer.
-  for (const f of [note(0), note(3)]) tone(o, t + 0.03, { f: detune(r, f, 6), a: 0.04, d: 0.5, gain: 0.022, filter: { type: 'lowpass', f: 900 }, verb: 0.2 })
-  mallet(o, t + 0.09, { f: note(12), d: 0.45, gain: 0.02, verb: 0.35, kind: 'glass' })
+  for (const f of [D3, D3 * 1.5]) tone(o, t + 0.03, { f: detune(r, f, 6), a: 0.06, d: 0.6, gain: 0.03, filter: { type: 'lowpass', f: 700 }, verb: 0.2 })
 }
 
 // ------------------------------------------------------------------------------------------
 // Scoreboard
 
+/** A cymbal's soft splash. */
+function splash(o: Out, t: number, gain: number, d = 0.45) {
+  noise(o, t, { a: 0.002, d, gain: gain * 0.6, filter: { type: 'highpass', f: 5500 }, filter2: { type: 'highpass', f: 6500 }, verb: 0.2 })
+}
+
 /** A phase named in the middle of the screen: a whoosh in, then a soft drum roll for `hold` seconds. */
 export const callout: Voice<{ hold: number }> = (o, t, p) => {
   const r = o.rand
-  swell(o, t, { rise: 0.07, fall: 0.2, gain: 0.045, filter: { type: 'bandpass', f: 400, f2: 2800, sweep: 0.2, q: 1 } })
+  swell(o, t, { rise: 0.07, fall: 0.2, gain: 0.04, filter: { type: 'bandpass', f: 400, f2: 2800, sweep: 0.2, q: 1 } })
   let at = t + 0.12
   const end = t + p.hold - 0.03
   let i = 0
@@ -406,118 +591,133 @@ export const callout: Voice<{ hold: number }> = (o, t, p) => {
   }
 }
 
-/** The points land: a soft boom, a snap, and a sparkle that climbs with each phase (`phase`: 0…). */
-export const impact: Voice<{ phase: number }> = (o, t, p) => {
+/** The points land: a soft boom, a snap and a splash. */
+export const impact: Voice<{ phase: number }> = (o, t) => {
   const r = o.rand
   tone(o, t, { type: 'triangle', f: between(r, 112, 128), f2: 42, glide: 0.18, d: 0.32, gain: 0.3 })
   noise(o, t, { d: 0.14, gain: 0.11, filter: { type: 'lowpass', f: 1300 } })
-  noise(o, t, { d: 0.05, gain: 0.03, filter: { type: 'bandpass', f: 5000, q: 1 } })
-  const base = 9 + (p.phase % 5)
-  mallet(o, t + 0.02, { f: note(base), d: 0.5, gain: 0.04, verb: 0.3, kind: 'glass' })
-  mallet(o, t + 0.07, { f: note(base + 2), d: 0.5, gain: 0.03, verb: 0.3, kind: 'glass' })
+  hit(o, t, {
+    modes: [
+      { f: 210, d: 0.06, a: 1, drop: 0.2 },
+      { f: 520, d: 0.04, a: 0.5 },
+    ],
+    noise: { a: 1, d: 0.012, lp: 6000, hp: 1500 },
+    gain: 0.12,
+    drive: 1.5,
+  })
+  splash(o, t, 0.035)
 }
 
 /**
- * The bars moving for `duration`: points coming in rise with a "fwee" and climbing ticks; a
- * deduction slides down with a wobbly "wah". `ticks`: when each counter tick falls (s from t).
+ * The bars moving for `duration`: the counters tick over like a mechanical counter (`ticks`: when,
+ * s from t), climbing for points coming in and sinking for a deduction, over a soft riser.
  */
 export const grow: Voice<{ duration: number; ticks: readonly number[]; down: boolean }> = (o, t, p) => {
-  const r = o.rand
-  if (!p.down) {
-    tone(o, t, { f: 300, f2: between(r, 1050, 1200), glide: p.duration * 0.8, a: 0.02, d: p.duration * 1.1, gain: 0.04, filter: { type: 'lowpass', f: 3000 } })
-  } else {
-    tone(o, t, { type: 'triangle', f: 520, f2: 210, glide: p.duration, a: 0.02, d: p.duration * 1.25, gain: 0.05, filter: { type: 'lowpass', f: 1500 }, vibrato: [6, 30] })
-  }
-  p.ticks.forEach((at, i) => {
-    const k = p.down ? 12 - i : 6 + i
-    mallet(o, t + at, { f: note(k), d: 0.035, gain: 0.032, pan: between(r, -0.15, 0.15) })
+  swell(o, t, {
+    rise: p.duration * 0.8,
+    fall: 0.15,
+    gain: 0.018,
+    filter: p.down ? { type: 'bandpass', f: 2400, f2: 700, sweep: p.duration, q: 1.3 } : { type: 'bandpass', f: 700, f2: 2600, sweep: p.duration, q: 1.3 },
   })
+  const n = Math.max(1, p.ticks.length - 1)
+  p.ticks.forEach((at, i) => clockTick(o, t + at, 0.05, p.down ? 1.1 - 0.25 * (i / n) : 0.9 + 0.25 * (i / n)))
+  if (p.down) hit(o, t, { modes: [{ f: 120, d: 0.08, a: 1, drop: 0.1 }, { f: 300, d: 0.04, a: 0.4 }], gain: 0.1 })
 }
 
-/** A total climbing back up to zero: a small boing. */
+/** A total climbing back up to zero: three quick ticks. */
 export const floorClimb: Voice = (o, t) => {
-  tone(o, t, { f: 220, f2: 440, glide: 0.18, d: 0.26, gain: 0.06, vibrato: [11, 40], verb: 0.1 })
+  for (let i = 0; i < 3; i++) clockTick(o, t + i * 0.07, 0.05, 0.95 + i * 0.1)
 }
 
 /** Tap to skip the reveal: a quick fast-forward zip. */
 export const skip: Voice = (o, t) => {
-  swell(o, t, { rise: 0.02, fall: 0.12, gain: 0.05, filter: { type: 'bandpass', f: 600, f2: 4200, sweep: 0.12, q: 1.4 } })
-  tone(o, t, { f: 400, f2: 1600, glide: 0.1, d: 0.12, gain: 0.03 })
+  swell(o, t, { rise: 0.02, fall: 0.12, gain: 0.045, filter: { type: 'bandpass', f: 600, f2: 4200, sweep: 0.12, q: 1.4 } })
 }
 
-/** The leaders crowned: a quick marimba arpeggio; at the game's end (`final`) a chord and confetti too. */
+/**
+ * The leaders crowned: a warm chord stab with a splash. At the game's end (`final`) it opens up
+ * into a fuller, longer chord.
+ */
 export const winners: Voice<{ final: boolean }> = (o, t, p) => {
-  const r = o.rand
-  ;[5, 7, 8, 10].forEach((i, k) => mallet(o, t + k * 0.075, { f: note(i), d: 0.45, gain: 0.11, verb: 0.2, pan: (k - 1.5) * 0.08 }))
+  chord(midiHz(62), [0, 4, 7, 12]).forEach((f, i) => keys(o, t + i * 0.018, { f, d: p.final ? 1.4 : 0.9, gain: 0.055, verb: 0.2, pan: (i - 1.5) * 0.12 }))
+  keys(o, t, { f: D3, d: p.final ? 1.6 : 1, gain: 0.05, verb: 0.1 })
+  splash(o, t, 0.03, 0.6)
   if (!p.final) return
-  for (const i of [10, 12, 13]) bell(o, t + 0.32, { f: note(i), d: 1.4, gain: 0.025, verb: 0.35 })
-  for (let k = 0; k < 12; k++) {
-    mallet(o, t + 0.35 + r() * 0.9, { f: note(10 + Math.floor(r() * 6)), d: 0.15, gain: between(r, 0.012, 0.03), pan: between(r, -0.5, 0.5), verb: 0.3, kind: 'glass' })
-  }
+  chord(midiHz(74), [2, 7, 9, 14]).forEach((f, i) => keys(o, t + 0.32 + i * 0.03, { f, d: 1.8, gain: 0.035, verb: 0.35, pan: (1.5 - i) * 0.15 }))
+  splash(o, t + 0.32, 0.025, 1.2)
 }
 
 // ------------------------------------------------------------------------------------------
 // Screen changes
 
-/**
- * New game: the old screen is knocked up and falls away (a deep swoosh), the title card drops in
- * and bounces, then clears as the new screen drops in. Times follow motion.ts (card in at 0.36 s,
- * out at 1 s).
- */
-export const newGame: Voice<{ cardIn: number; hold: number }> = (o, t, p) => {
-  const r = o.rand
-  tone(o, t, { type: 'triangle', f: 150, f2: 92, glide: 0.05, d: 0.08, gain: 0.1, filter: { type: 'lowpass', f: 900 } })
-  swell(o, t + 0.02, { rise: 0.14, fall: 0.45, gain: 0.09, filter: { type: 'bandpass', f: 2600, f2: 260, sweep: 0.55, q: 0.9 } })
-  const land = t + p.cardIn + 0.16
-  tone(o, land, { type: 'triangle', f: 110, f2: 58, glide: 0.06, d: 0.13, gain: 0.16, filter: { type: 'lowpass', f: 900 } })
-  tone(o, land + 0.11, { type: 'triangle', f: 95, f2: 60, glide: 0.04, d: 0.08, gain: 0.05, filter: { type: 'lowpass', f: 900 } })
-  mallet(o, land + 0.02, { f: note(5), d: 0.35, gain: 0.06, verb: 0.2 })
-  mallet(o, land + 0.1, { f: note(8), d: 0.45, gain: 0.06, verb: 0.2 })
-  swell(o, t + p.hold, { rise: 0.1, fall: 0.38, gain: 0.06, filter: { type: 'bandpass', f: 2200, f2: 300, sweep: 0.45, q: 0.9 } })
-  tone(o, t + p.hold + 0.34, { type: 'triangle', f: between(r, 100, 115), f2: 60, glide: 0.05, d: 0.1, gain: 0.08, filter: { type: 'lowpass', f: 900 } })
+/** A deep knock: something heavy landing. */
+function thud(o: Out, t: number, gain: number, k = 1) {
+  hit(o, t, {
+    modes: [
+      { f: 110 * k, d: 0.08, a: 1, drop: 0.2 },
+      { f: 260 * k, d: 0.05, a: 0.5 },
+      { f: 600 * k, d: 0.025, a: 0.2 },
+    ],
+    noise: { a: 0.5, d: 0.01, lp: 1500 },
+    gain,
+    drive: 1.3,
+  })
 }
 
 /**
- * Next round: the old screen crouches and launches up (a rising whoosh), the round's card rises
- * in with a ding, then clears upwards as the new screen follows.
+ * New game: the old screen is knocked and falls away (a deep swoosh), the title card drops in and
+ * lands with a low chord, then clears as the new screen drops in. Times follow motion.ts (card in
+ * at `cardIn`, out at `hold`).
  */
+export const newGame: Voice<{ cardIn: number; hold: number }> = (o, t, p) => {
+  thud(o, t, 0.09, 1.3)
+  swell(o, t + 0.02, { rise: 0.14, fall: 0.45, gain: 0.08, filter: { type: 'bandpass', f: 2600, f2: 260, sweep: 0.55, q: 0.9 } })
+  const land = t + p.cardIn + 0.16
+  thud(o, land, 0.16)
+  for (const f of [D3, D3 * 1.5, D3 * 2]) keys(o, land + 0.01, { f, d: 0.9, gain: 0.035, verb: 0.2 })
+  swell(o, t + p.hold, { rise: 0.1, fall: 0.38, gain: 0.055, filter: { type: 'bandpass', f: 2200, f2: 300, sweep: 0.45, q: 0.9 } })
+  thud(o, t + p.hold + 0.34, 0.08)
+}
+
+/** Next round: the old screen launches up (a rising whoosh), the round's card arrives with a soft chord, then clears upwards. */
 export const nextRound: Voice<{ cardIn: number; hold: number; round: number }> = (o, t, p) => {
-  swell(o, t + 0.04, { rise: 0.12, fall: 0.32, gain: 0.08, filter: { type: 'bandpass', f: 300, f2: 2600, sweep: 0.34, q: 0.9 } })
+  swell(o, t + 0.04, { rise: 0.12, fall: 0.32, gain: 0.07, filter: { type: 'bandpass', f: 300, f2: 2600, sweep: 0.34, q: 0.9 } })
   const arrive = t + p.cardIn + 0.12
-  bell(o, arrive, { f: note(7 + Math.min(p.round, 5)), d: 0.9, gain: 0.03, verb: 0.3 })
-  mallet(o, arrive, { f: note(5 + Math.min(p.round, 5)), d: 0.35, gain: 0.06, verb: 0.15 })
-  swell(o, t + p.hold, { rise: 0.1, fall: 0.3, gain: 0.05, filter: { type: 'bandpass', f: 400, f2: 2400, sweep: 0.32, q: 0.9 } })
+  // Each round's chord a step higher.
+  const root = midiHz(62 + [0, 2, 4, 7, 9][Math.min(4, Math.max(0, p.round - 1))])
+  for (const f of [root, root * 1.5, root * 2]) keys(o, arrive, { f, d: 0.8, gain: 0.035, verb: 0.25 })
+  swell(o, t + p.hold, { rise: 0.1, fall: 0.3, gain: 0.045, filter: { type: 'bandpass', f: 400, f2: 2400, sweep: 0.32, q: 0.9 } })
 }
 
 // ------------------------------------------------------------------------------------------
 // The opening jingle
 
-/**
- * "State · your · Case!": three marimba notes climbing to a fourth that rings, a bubble on top,
- * then a gavel's two knocks. About 1.6 s.
- */
-export const jingle: Voice = (o, t) => {
-  const steps: [number, number, number][] = [
-    // [time, PENTATONIC index, level]
-    [0, 3, 0.13],
-    [0.14, 5, 0.13],
-    [0.28, 7, 0.14],
-    [0.42, 8, 0.16],
-  ]
-  for (const [at, i, g] of steps) {
-    mallet(o, t + at, { f: note(i), d: at < 0.4 ? 0.3 : 0.7, gain: g, verb: 0.2 })
-  }
-  bubbleRelease(o, t + 0.44, { note: 10, kind: 'bloop' })
-  for (const i of [10, 12, 13]) bell(o, t + 0.42, { f: note(i), d: 1.2, gain: 0.014, verb: 0.4 })
-  // The gavel: order, order.
-  for (const at of [0.74, 0.92]) gavel(o, t + at, at > 0.8 ? 1 : 0.85)
-}
-
 /** A wooden gavel on its block. */
 function gavel(o: Out, t: number, level: number) {
-  const r = o.rand
-  tone(o, t, { f: between(r, 330, 350), f2: 290, glide: 0.03, d: 0.09, gain: 0.17 * level })
-  noise(o, t, { d: 0.045, gain: 0.14 * level, filter: { type: 'bandpass', f: between(r, 1100, 1300), q: 3 } })
-  tone(o, t, { type: 'triangle', f: 95, f2: 60, glide: 0.04, d: 0.07, gain: 0.14 * level, filter: { type: 'lowpass', f: 900 } })
-  noise(o, t, { d: 0.004, gain: 0.08 * level, filter: { type: 'highpass', f: 3500 } })
+  hit(o, t, {
+    modes: [
+      { f: 420, d: 0.06, a: 1, drop: 0.08 },
+      { f: 1050, d: 0.03, a: 0.5 },
+      { f: 2300, d: 0.015, a: 0.25 },
+      { f: 110, d: 0.05, a: 0.6 },
+    ],
+    noise: { a: 0.6, d: 0.01, lp: 3000 },
+    gain: 0.28 * level,
+    drive: 1.3,
+    verb: 0.15,
+  })
+}
+
+/**
+ * The opening: a short rise, two knocks of the gavel (order, order) and a warm, open chord to call
+ * the room to the debate. About 2 s.
+ */
+export const jingle: Voice = (o, t) => {
+  swell(o, t, { rise: 0.38, fall: 0.05, gain: 0.022, filter: { type: 'bandpass', f: 400, f2: 2400, sweep: 0.4, q: 1.6 } })
+  gavel(o, t + 0.42, 0.85)
+  gavel(o, t + 0.62, 1)
+  const at = t + 0.86
+  thud(o, at, 0.1)
+  chord(D3, [0, 7, 12, 16, 19, 26]).forEach((f, i) => keys(o, at + i * 0.012, { f, d: 1.6, gain: i ? 0.045 : 0.06, verb: 0.3, pan: (i - 2.5) * 0.08 }))
+  splash(o, at, 0.025, 1)
 }

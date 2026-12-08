@@ -3,6 +3,7 @@
 // Settings is not in Unity: game-rule toggles (Morfís holds four of them off) and two counts,
 // locked while a game is running. The list scrolls when the screen is too short for it.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { sfx } from '../audio'
 import { COUNT_RANGE, isOn, MORFIS_OFF, useGame, type CountKey, type SettingKey } from '../game/store'
 import { useT, type StringKey } from '../i18n'
 import { isIOS } from '../platform'
@@ -51,8 +52,9 @@ const HEIGHTS = { newGame: 292.75, language: 371.8 }
 const TITLE_HEIGHT = 262.48
 const ROW_HEIGHT = 175
 
-/** Morfís first: the four below it are the ones it holds off. */
+/** Sound, never locked; then Morfís: the four below it are the ones it holds off. */
 const TOGGLES: { key: SettingKey; label: StringKey }[] = [
+  { key: 'sound', label: 'Setting_sound' },
   { key: 'morfis', label: 'Setting_morfis' },
   { key: 'metrics', label: 'Setting_metrics' },
   { key: 'corruptions', label: 'Setting_corruptions' },
@@ -181,6 +183,13 @@ export function Menu() {
   const newGame = useGame((s) => s.newGame)
 
   const [dropdown, setDropdown] = useState<DropdownId | null>(null)
+  // The panel's swish, however it opens or closes (the tab, a tap outside, Android's Back, New Game).
+  const wasOpen = useRef(isOpen)
+  useEffect(() => {
+    if (wasOpen.current === isOpen) return
+    wasOpen.current = isOpen
+    sfx.menu(isOpen)
+  }, [isOpen])
   const menuRef = useRef<HTMLDivElement>(null)
   const tabRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -267,6 +276,7 @@ export function Menu() {
         <TintButton
           a={STRETCH}
           image={{ sprite: 'Button Background Default', color: '#424242FF', sliced: true, ppu: 1, spritePpu: 180 }}
+          sound={null}
           onClick={() => setMenuOpen(!isOpen)}
         >
           <Img pos={[-383.4, -129.3]} size={[MENU_ICON, MENU_ICON]} sprite="menu_icon_0" />
@@ -305,7 +315,14 @@ export function Menu() {
             <Rect a={STRETCH} pos={[0, 25]} size={[0, -50]}>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 50, gap: 30 }}>
                 {(['en', 'is'] as const).map((code) => (
-                  <TintButton key={code} flow size={[583.53, 112.62]} onClick={() => setLanguage(code)} tints={{ highlighted: 1, pressed: 1, disabled: 1, disabledAlpha: 1 }}>
+                  <TintButton
+                    key={code}
+                    flow
+                    size={[583.53, 112.62]}
+                    onClick={() => setLanguage(code)}
+                    tints={{ highlighted: 1, pressed: 1, disabled: 1, disabledAlpha: 1 }}
+                    sound={{ click: sfx.tab }}
+                  >
                     <Text fontSize={100} auto={[50, 100]} color="#F5F5F5FF" align="Left" margin={[149.176, 0, 0, 12.607]}>
                       {t(code === 'en' ? 'Language_EN' : 'Language_IS')}
                     </Text>
@@ -386,10 +403,14 @@ function SettingsList() {
     return () => clearTimeout(id)
   }, [error])
 
+  // The thumb's sound lands with it. Turning Sound off is silent: it is already off.
   const flip = (key: SettingKey) => {
-    const ok = setSetting(key, !settings[key])
-    if (!ok && key === 'dmShuffle') setError(true)
+    const on = !settings[key]
+    if (setSetting(key, on)) return sfx.toggle(on, (THUMB_FLIP_MS * THUMB_LAND) / 1000)
+    sfx.denied()
+    if (key === 'dmShuffle') setError(true)
   }
+  const count = (key: CountKey, value: number) => setCount(key, value) && sfx.step(value)
 
   const note = locked
     ? t('Settings_locked')
@@ -408,14 +429,17 @@ function SettingsList() {
         {TOGGLES.map(({ key, label }) => {
           const held = settings.morfis && MORFIS_OFF.includes(key)
           const on = isOn(settings, key)
+          // Sound is not a rule of the game: it can be changed at any time.
+          const fixed = key !== 'sound' && (locked || held)
           return (
             <TintButton
               key={key}
               flow
               size={SETTING_ROW}
-              disabled={locked || held}
+              disabled={fixed}
               onClick={() => flip(key)}
-              style={{ opacity: locked || held ? DIM : 1, transition: 'opacity 0.15s linear' }}
+              sound={{ denied: sfx.denied }}
+              style={{ opacity: fixed ? DIM : 1, transition: 'opacity 0.15s linear' }}
             >
               <RowBackdrop on={on} />
               <ThumbToggle on={on} />
@@ -426,7 +450,7 @@ function SettingsList() {
           )
         })}
         {COUNTS.map((key) => (
-          <CountRow key={key} {...counts[key]} value={settings[key]} range={COUNT_RANGE[key]} locked={locked} onChange={(n) => setCount(key, n)} />
+          <CountRow key={key} {...counts[key]} value={settings[key]} range={COUNT_RANGE[key]} locked={locked} onChange={(n) => count(key, n)} />
         ))}
         <Text flow size={[SETTING_ROW[0], SETTINGS_NOTE_HEIGHT]} fontSize={48} auto={[30, 48]} color={error && !locked ? '#FF8A8AFF' : '#BDBDBDFF'}>
           {note}
@@ -472,6 +496,7 @@ function StepKey({ x, plus, disabled, spent, onClick }: { x: number; plus?: bool
       image={{ sprite: 'Button Background Sharp', color: '#FFFFFF1E', sliced: true, ppu: 1, spritePpu: 180 }}
       tints={{ highlighted: 0xf5 / 255, pressed: 0xc8 / 255, disabled: 1, disabledAlpha: 1 }}
       onClick={onClick}
+      sound={{ denied: sfx.denied }}
       style={{ opacity: spent ? 0.35 : 1, transition: 'opacity 0.15s linear' }}
     >
       <Img size={[34, 7]} color="#F5F5F5FF" />

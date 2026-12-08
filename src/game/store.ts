@@ -38,6 +38,8 @@ export interface TopicChoice {
 
 /** Menu → Settings. Not in Unity; they persist across games and app launches (local storage). */
 export interface Settings {
+  /** The game's sound effects. Not a rule of the game: never locked, and Morfís leaves it alone. */
+  sound: boolean
   /** A plain debate, as in a debate club: holds Metrics, Corruptions, Team Voting and Topic Rotation off. */
   morfis: boolean
   metrics: boolean
@@ -57,6 +59,7 @@ export type SettingKey = { [K in keyof Settings]: Settings[K] extends boolean ? 
 export type CountKey = 'rounds' | 'timerMinutes'
 
 export const DEFAULT_SETTINGS: Settings = {
+  sound: true,
   morfis: false,
   metrics: true,
   corruptions: true,
@@ -300,7 +303,7 @@ export const useGame = create<Store>()(
       setGameMode: (gameMode) => set((s) => void (s.gameMode = gameMode)),
       setSetting: (key, on) => {
         const { settingsLocked, groupsLayout, settings } = get()
-        if (settingsLocked) return false
+        if (settingsLocked && key !== 'sound') return false
         if (settings.morfis && MORFIS_OFF.includes(key)) return false
         if (key === 'dmShuffle' && on && !isSoloLayout(groupsLayout)) return false
         set((s) => void (s.settings[key] = on))

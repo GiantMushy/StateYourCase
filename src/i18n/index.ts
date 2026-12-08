@@ -38,6 +38,7 @@ const CODE_STRINGS = {
     is: 'Þú ræður hvort þú segir leikmönnunum hvaða mælikvarða þú velur.',
   },
   // Settings (not in Unity).
+  Setting_sound: { en: 'Sound', is: 'Hljóð' },
   Setting_metrics: { en: 'Metrics', is: 'Mælikvarðar' },
   Setting_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Setting_dm_shuffle: { en: 'DM Shuffle', is: 'DM Stokkun' },

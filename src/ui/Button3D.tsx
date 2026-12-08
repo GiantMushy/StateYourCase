@@ -9,6 +9,7 @@
 // no dark band shows above the pressed cap; the press is a short eased push (Unity snapped it in
 // 0.05 s) that always plays in full before the click fires.
 import type { ReactNode } from 'react'
+import { BUBBLE, type ButtonSound } from '../audio'
 import { Rect, STRETCH, type RectProps, type V2 } from './Rect'
 import { CORNER, HOVER, LIP, LIP_SHADE, PRESS, RING, capTransition, cssColor, faceUnderRing, lipRing, spriteUnit } from './slab'
 import { Text, type TextProps } from './Text'
@@ -39,6 +40,8 @@ export interface Button3DProps extends RectProps {
   overlay?: ReactNode
   /** Unity root scale when highlighted (hover). */
   hoverScale?: number
+  /** Its sound: bubbles by default; null for none. */
+  sound?: ButtonSound | null
 }
 
 export function Button3D({
@@ -57,10 +60,11 @@ export function Button3D({
   textExtra,
   overlay,
   hoverScale = 1.05,
+  sound = BUBBLE,
   style,
   ...rect
 }: Button3DProps) {
-  const { visual, handlers } = useButton({ onClick, disabled, selected, minPressMs: PRESS.ms })
+  const { visual, handlers } = useButton({ onClick, disabled, selected, minPressMs: PRESS.ms, sound })
   const down = visual === 'pressed' || visual === 'selected'
 
   const unit = spriteUnit(spritePpu, ppu)

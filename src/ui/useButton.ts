@@ -2,6 +2,7 @@
 // cancelled when the pointer leaves (ButtonDragFix) or moves past the EventSystem drag
 // threshold (so scroll gestures don't click). Hover only for mouse pointers.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import type { ButtonSound } from '../audio'
 
 export type ButtonVisual = 'normal' | 'highlighted' | 'pressed' | 'selected' | 'disabled'
 
@@ -20,9 +21,11 @@ export interface UseButtonOptions {
    * push-down animation always plays in full before the click (which often changes the screen).
    */
   minPressMs?: number
+  /** What it sounds like: pressed down, clicked, and tapped while disabled (see audio/index.ts). */
+  sound?: ButtonSound | null
 }
 
-export function useButton({ onClick, disabled, selected, onPress, minPressMs = 0 }: UseButtonOptions) {
+export function useButton({ onClick, disabled, selected, onPress, minPressMs = 0, sound }: UseButtonOptions) {
   const [pressed, setPressed] = useState(false)
   const [hover, setHover] = useState(false)
   const start = useRef<{ x: number; y: number; id: number; t: number } | null>(null)
@@ -36,9 +39,11 @@ export function useButton({ onClick, disabled, selected, onPress, minPressMs = 0
 
   const handlers = {
     onPointerDown: (e: PointerEvent) => {
-      if (disabled || e.button !== 0 || pending.current) return
+      if (e.button !== 0 || pending.current) return
+      if (disabled) return sound?.denied?.()
       start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now() }
       setPressed(true)
+      sound?.press?.()
       onPress?.()
     },
     onPointerMove: (e: PointerEvent) => {
@@ -50,9 +55,14 @@ export function useButton({ onClick, disabled, selected, onPress, minPressMs = 0
       const s = start.current
       if (!s || s.id !== e.pointerId) return
       const wait = minPressMs - (performance.now() - s.t)
+      const click = () => {
+        if (disabled) return
+        sound?.click?.()
+        onClick?.()
+      }
       if (wait <= 0) {
         cancel()
-        if (!disabled) onClick?.()
+        click()
         return
       }
       // Too quick: hold the pressed look until the push has played, then release and click.
@@ -60,7 +70,7 @@ export function useButton({ onClick, disabled, selected, onPress, minPressMs = 0
       pending.current = window.setTimeout(() => {
         pending.current = 0
         setPressed(false)
-        if (!disabled) onClick?.()
+        click()
       }, wait)
     },
     onPointerCancel: cancel,

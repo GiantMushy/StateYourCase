@@ -3,22 +3,19 @@
 // (engine.ts). All of it is fire-and-forget and cheap: call these from event handlers and
 // animation start points, never from a frame loop.
 import { createBus, initAudio, play, setSoundEnabled, type Bus } from './engine'
-import { NoteWalker, Rotation, targetNote, tickCount, tickTimes } from './variation'
+import { Rotation, targetNote, tickCount, tickTimes } from './variation'
 import * as V from './voices'
 
 export { createBus, initAudio, setSoundEnabled, type Bus }
 
-/** Button notes (PENTATONIC indices): release bubbles from B4 to D6, the press an octave under. */
-const buttons = new NoteWalker(4, 10)
-const bubbleKinds = new Rotation<V.BubbleKind>([
-  ['bloop', 0.5],
-  ['plink', 0.3],
-  ['pop', 0.2],
+/** The 3D buttons' three key shapes take turns (never one three times running). */
+const caps = new Rotation<number>([
+  [0, 1],
+  [1, 1],
+  [2, 1],
 ])
-/** The note the button now held down was given, so its release answers it. */
-let held: { note: number; at: number } | null = null
-/** Notes for drops and pick-ups (a little lower than the buttons). */
-const drops = new NoteWalker(3, 9)
+/** The shape the button now held down was given, so its release matches it. */
+let held: { profile: number; at: number } | null = null
 
 const now = () => performance.now()
 
@@ -26,15 +23,15 @@ export const sfx = {
   // ---------------------------------------------------------------- buttons
   /** A 3D button pressed down. */
   press() {
-    const note = buttons.next(now())
-    held = { note, at: now() }
-    play('bubblePress', V.bubblePress, { note })
+    const profile = caps.next()
+    held = { profile, at: now() }
+    play('keyDown', V.keyDown, { profile })
   },
   /** A 3D button clicked (coming back up). */
   release() {
-    const note = held && now() - held.at < 2000 ? held.note : buttons.next(now())
+    const profile = held && now() - held.at < 2000 ? held.profile : caps.next()
     held = null
-    play('bubbleRelease', V.bubbleRelease, { note, kind: bubbleKinds.next() })
+    play('keyUp', V.keyUp, { profile })
   },
   /** A tap on a button that can't be pressed. */
   denied: () => play('denied', V.denied, undefined),
@@ -45,7 +42,7 @@ export const sfx = {
   /** A setting's thumb flipping; it lands `land` seconds later. */
   toggle: (on: boolean, land: number) => play('toggle', V.toggle, { on, land }),
   /** A count's − / + key (`value`: the new count, 1–5). */
-  step: (value: number) => play('step', V.step, { note: 4 + value }),
+  step: (value: number) => play('step', V.step, { value }),
   tab: () => play('tab', V.tab, undefined),
 
   // ---------------------------------------------------------------- cassette deck
@@ -65,13 +62,13 @@ export const sfx = {
   drag: {
     pickup: () => play('pickup', V.pickup, undefined),
     /** Dragged over the drop target `id` (each target keeps its note). */
-    over: (id: string) => play('hover', V.hover, { note: targetNote(id, 6, 11) }),
-    drop: () => play('drop', V.drop, { note: drops.next(now()) + 5 }),
-    swap: () => play('swap', V.swap, { note: drops.next(now()) + 5 }),
+    over: (id: string) => play('hover', V.hover, { note: targetNote(id, 0, 7) }),
+    drop: () => play('drop', V.drop, undefined),
+    swap: () => play('swap', V.swap, undefined),
     /** Back where it came from (dropped nowhere, or sent back to the pile). */
     back: () => play('putBack', V.putBack, undefined),
     /** A ballot's last card gliding in by itself, landing after `delay` seconds. */
-    autoFill: (delay = 0) => play('autoFill', V.autoFill, { note: drops.next(now()) + 5 }, { delay }),
+    autoFill: (delay = 0) => play('autoFill', V.autoFill, undefined, { delay }),
   },
   /** `count` cards flying to new places, `stagger` s apart, each landing `flight` s after it leaves. */
   riffle: (count: number, stagger: number, flight = 0.22) => play('riffle', V.riffle, { count, stagger, flight }),
@@ -79,7 +76,7 @@ export const sfx = {
   // ---------------------------------------------------------------- little extras
   dice: () => play('dice', V.dice, undefined),
   popup: (open: boolean) => play('popup', V.popup, { open }),
-  nameAdd: () => play('nameAdd', V.nameAdd, { note: buttons.next(now()) }),
+  nameAdd: () => play('nameAdd', V.nameAdd, undefined),
   poof: () => play('poof', V.poof, undefined),
   sideSwap: () => play('sideSwap', V.sideSwap, undefined),
   stamp: () => play('stamp', V.stamp, undefined),
@@ -117,7 +114,7 @@ export interface ButtonSound {
   denied?: () => void
 }
 
-/** The chunky 3D buttons: a bubble pressed down and a bubble let go. */
+/** The chunky 3D buttons: a deep thock pressed down, a crisp tock let go. */
 export const BUBBLE: ButtonSound = { press: sfx.press, click: sfx.release, denied: sfx.denied }
 /** Flat buttons: a tick on the click. */
 export const TICK: ButtonSound = { click: sfx.tick }

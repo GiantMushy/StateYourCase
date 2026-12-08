@@ -9,6 +9,7 @@ import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as M from '../game/model'
 import { isOn, useGame } from '../game/store'
 import type { Corruption, CorruptionType, Player } from '../game/types'
+import { sfx } from '../audio'
 import { buzz } from '../haptics'
 import { useLang, useT } from '../i18n'
 import { reducedMotion, setOff } from '../shell/motion'
@@ -50,6 +51,8 @@ const swapAt = (u: number) => ({
 const DECK_SHAKE: Keyframe[] = [0, -14, 11, -7, 4, 0].map((x) => ({ transform: `translateX(${x}px)` }))
 /** "Time's up!" over the tape, in the word art's lettering. */
 const TIME_UP = { fontSize: 150, maxWidth: 700 }
+/** The last seconds of a turn that tick (sfx.deck.countdown). */
+const COUNTDOWN_TICKS = 5
 /** After the last group, the counter shows --:-- once the tape is this far along its way out. */
 const BLANK_AT_EXIT = 0.15
 /** The swap's animations are these curves sampled every 20 ms. */
@@ -200,6 +203,7 @@ export function DMDisplay() {
       () => {},
     )
     setOff(dip ? [...moves, dip] : moves, 2, () => {
+      sfx.deck.swap(to !== null, SWAP_DURATION)
       raf = requestAnimationFrame(count)
     })
     return () => {
@@ -224,15 +228,23 @@ export function DMDisplay() {
     if (timerState !== 'Running') return
     let raf = 0
     let last = performance.now()
+    let shown = Math.floor(clock.get() ?? 0)
     const tick = (now: number) => {
       const dt = Math.max(0, now - last) / 1000
       last = now
       const left = Math.max(0, (clock.get() ?? 0) - dt)
       clock.set(left)
+      // The last five seconds tick softly as the counter shows each one.
+      const whole = Math.floor(left)
+      if (whole !== shown) {
+        shown = whole
+        if (whole >= 1 && whole <= COUNTDOWN_TICKS) sfx.deck.countdown(whole)
+      }
       // Out of time: the deck stops with the tape still in (Unity loaded the next one at once),
       // shows it and buzzes; Stop moves on.
       if (left <= 0) {
         setTimerState('TimeUp')
+        sfx.deck.timeUp()
         buzz()
         if (!reducedMotion()) deckRef.current?.animate(DECK_SHAKE, { duration: 380 })
         return
@@ -243,17 +255,29 @@ export function DMDisplay() {
     return () => cancelAnimationFrame(raf)
   }, [timerState, clock])
 
+  // The keys clack on their own (CassettButton); a key that stays down catches in its latch, and
+  // the tape's motor runs up or winds down.
   const onPlay = () => {
     if (swap) return
-    if (timerState === 'Stopped' || timerState === 'Paused') setTimerState('Running')
+    if (timerState === 'Stopped' || timerState === 'Paused') {
+      setTimerState('Running')
+      sfx.deck.latch()
+      sfx.deck.motor(true, 0.04)
+    }
   }
   const onPause = () => {
     if (swap || timerState !== 'Running') return
     setTimerState('Paused')
+    sfx.deck.latch()
+    sfx.deck.motor(false)
   }
   const onStop = () => {
     if (swap) return
-    if (timerState === 'Running' || timerState === 'Paused' || timerState === 'TimeUp') advanceToNextGroup()
+    if (timerState === 'Running' || timerState === 'Paused' || timerState === 'TimeUp') {
+      if (timerState === 'Running') sfx.deck.motor(false)
+      sfx.deck.latch()
+      advanceToNextGroup()
+    }
   }
 
   // ---------------------------------------------------------------- objectives

@@ -1,46 +1,7 @@
-// How the sounds keep from repeating: which note a tap lands on, which kind of bubble it makes, and
-// when a counter's ticks fall. Pure, so it is unit-tested; the voices (voices.ts) do the rest.
+// How the sounds keep from repeating (which key shape a tap gets), where a drop target's tick
+// sits, and when a counter's ticks fall. Pure, so it is unit-tested; the voices (voices.ts) do the rest.
 
 export type Random = () => number
-
-/**
- * Picks notes (PENTATONIC indices in lo…hi) for a run of taps. Taps close together climb the scale
- * a step or two at a time, so tapping along plays a little tune (wrapping back to the bottom past
- * the top); after a pause the next tap lands anywhere, though never on either of the last two notes.
- */
-export class NoteWalker {
-  private last = -1
-  private prev = -1
-  private lastAt = -Infinity
-  private readonly lo: number
-  private readonly hi: number
-  /** Taps within this many ms of each other climb. */
-  private readonly window: number
-  private readonly rand: Random
-
-  constructor(lo: number, hi: number, window = 1400, rand: Random = Math.random) {
-    this.lo = lo
-    this.hi = hi
-    this.window = window
-    this.rand = rand
-  }
-
-  next(now: number): number {
-    const span = this.hi - this.lo + 1
-    let n: number
-    if (this.last >= 0 && now - this.lastAt < this.window) {
-      n = this.last + (this.rand() < 0.75 ? 1 : 2)
-      if (n > this.hi) n = this.lo + ((n - this.hi - 1) % span)
-    } else {
-      const free = Array.from({ length: span }, (_, i) => this.lo + i).filter((x) => x !== this.last && x !== this.prev)
-      n = free[Math.floor(this.rand() * free.length) % free.length] ?? this.lo
-    }
-    this.prev = this.last
-    this.last = n
-    this.lastAt = now
-    return n
-  }
-}
 
 /**
  * Weighted picks that never give the same choice three times running (and favour a change after

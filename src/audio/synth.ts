@@ -34,15 +34,11 @@ export function mulberry32(seed: number): Rand {
 }
 
 export const between = (r: Rand, a: number, b: number) => a + (b - a) * r()
-export const chance = (r: Rand, p: number) => r() < p
-export const pick = <T>(r: Rand, list: readonly T[]): T => list[Math.floor(r() * list.length) % list.length]
 /** A frequency nudged by up to ±`cents`. */
 export const detune = (r: Rand, hz: number, cents: number) => hz * 2 ** (between(r, -cents, cents) / 1200)
 
 export const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12)
 
-/** D major pentatonic from D4 up (MIDI): the game's key, so overlapping sounds never clash. */
-export const PENTATONIC = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98]
 
 /** Two seconds of white noise for `ctx`. */
 export function makeNoise(ctx: BaseAudioContext): AudioBuffer {
@@ -249,43 +245,6 @@ export function swell(o: Out, t: number, s: Omit<NoiseSpec, 'a' | 'd'> & { rise:
   return end
 }
 
-/** What a struck bar is made of. */
-export type MalletKind = 'marimba' | 'wood' | 'glass' | 'plastic'
-
-/**
- * Partials of each kind of bar: [frequency ratio, level, how much faster it dies than the
- * fundamental], and how loud the strike's click is. A marimba's bar rings at about 1, 4 and 10
- * times its note; a woodblock's and a plastic key's overtones are closer and die fast; glass rings
- * like a small bell.
- */
-const MALLETS: Record<MalletKind, { partials: readonly (readonly [number, number, number])[]; click: number }> = {
-  marimba: { partials: [[1, 1, 1], [3.93, 0.3, 3.5], [9.6, 0.08, 9]], click: 0.08 },
-  wood: { partials: [[1, 1, 1], [2.53, 0.45, 2], [4.7, 0.2, 3.5]], click: 0.25 },
-  glass: { partials: [[1, 1, 1], [2.32, 0.4, 1.6], [4.25, 0.18, 2.5], [6.63, 0.07, 4]], click: 0.03 },
-  plastic: { partials: [[1, 1, 1], [1.78, 0.6, 1.5], [3.1, 0.3, 2.5]], click: 0.3 },
-}
-
-export interface MalletSpec extends Tail {
-  f: number
-  /** How long the note rings (s). */
-  d: number
-  gain: number
-  kind?: MalletKind
-}
-
-/** A struck bar: a few sine partials and a tiny click for the strike (marimba by default). */
-export function mallet(o: Out, t: number, s: MalletSpec) {
-  const { partials, click } = MALLETS[s.kind ?? 'marimba']
-  const nyquist = o.ctx.sampleRate / 2.4
-  let end = t
-  for (const [ratio, level, faster] of partials) {
-    if (s.f * ratio > nyquist) continue
-    end = Math.max(end, tone(o, t, { f: s.f * ratio, a: 0.0015, d: s.d / faster, gain: s.gain * level, pan: s.pan, verb: s.verb, dest: s.dest }))
-  }
-  noise(o, t, { d: 0.004, gain: s.gain * click, filter: { type: 'bandpass', f: Math.min(s.f * 3, 7000), q: 1 }, pan: s.pan, dest: s.dest })
-  return end
-}
-
 /** A bell: a few inharmonic partials, the higher ones dying first. */
 export function bell(o: Out, t: number, s: Tail & { f: number; d: number; gain: number; partials?: readonly (readonly [number, number])[] }) {
   const partials = s.partials ?? [
@@ -299,5 +258,117 @@ export function bell(o: Out, t: number, s: Tail & { f: number; d: number; gain: 
   partials.forEach(([ratio, level], i) => {
     end = Math.max(end, tone(o, t, { f: s.f * ratio, d: s.d / (1 + i * 0.7), gain: s.gain * level, a: 0.002, pan: s.pan, verb: s.verb, dest: s.dest }))
   })
+  return end
+}
+
+/** One resonance of a struck object: frequency (Hz), ring time to -60 dB (s), level, and how far
+ * its pitch starts above `f` (a knock's pitch sinks in its first ~15 ms, e.g. 0.1 = 10% above). */
+export interface Mode {
+  f: number
+  d: number
+  a: number
+  drop?: number
+}
+
+export interface HitSpec extends Tail {
+  modes: readonly Mode[]
+  /** The contact noise at the start: level, length (s), and its colour (one-pole low-/high-pass, Hz). */
+  noise?: { a: number; d: number; lp?: number; hp?: number }
+  gain: number
+  /** Frequencies jittered by up to this fraction, levels and ring times by twice that: no two hits alike. */
+  vary?: number
+  /** Soft saturation (0 for none): thickens a knock. */
+  drive?: number
+}
+
+/**
+ * A knock, click or clack: modal synthesis of something struck, rendered into a short buffer
+ * (a few decaying sinusoids for its resonances, a burst of contact noise, a little saturation).
+ * Plastic, wood and metal parts sound like this, which oscillators and filters only imitate.
+ */
+export function hit(o: Out, t: number, s: HitSpec) {
+  const { ctx, rand } = o
+  const sr = ctx.sampleRate
+  const vary = s.vary ?? 0.05
+  const jitter = (x: number, k: number) => x * (1 + (rand() * 2 - 1) * k)
+  const modes = s.modes.map((m) => ({ ...m, f: jitter(m.f, vary), d: jitter(m.d, vary * 2), a: jitter(m.a, vary * 2) }))
+  const len = Math.max(0.01, ...modes.map((m) => m.d), s.noise?.d ?? 0) + 0.005
+  const n = Math.ceil(len * sr)
+  const buf = ctx.createBuffer(1, n, sr)
+  const x = buf.getChannelData(0)
+  for (const m of modes) {
+    const k = 6.9 / m.d / sr
+    const drop = m.drop ?? 0
+    let phase = rand() * Math.PI * 2
+    for (let i = 0; i < n; i++) {
+      const amp = m.a * Math.exp(-k * i)
+      if (amp < 1e-5) break
+      x[i] += amp * Math.sin(phase)
+      phase += (2 * Math.PI * m.f * (1 + drop * Math.exp(-i / (0.015 * sr)))) / sr
+    }
+  }
+  if (s.noise) {
+    const { a, d } = s.noise
+    const lp = s.noise.lp ? 1 - Math.exp((-2 * Math.PI * s.noise.lp) / sr) : 1
+    const hp = s.noise.hp ? Math.exp((-2 * Math.PI * s.noise.hp) / sr) : 0
+    const k = 6.9 / d / sr
+    let low = 0
+    let prevIn = 0
+    let high = 0
+    const end = Math.min(n, Math.ceil(d * sr))
+    for (let i = 0; i < end; i++) {
+      low += lp * (rand() * 2 - 1 - low)
+      high = hp * (high + low - prevIn)
+      prevIn = low
+      x[i] += (hp ? high : low) * a * Math.exp(-k * i)
+    }
+  }
+  // A 0.3 ms fade in (no click from the very first sample) and the saturation.
+  const fade = Math.ceil(0.0003 * sr)
+  const drive = s.drive ?? 0
+  const norm = drive ? Math.tanh(drive) : 1
+  for (let i = 0; i < n; i++) {
+    let v = x[i] * (i < fade ? i / fade : 1)
+    if (drive) v = Math.tanh(v * drive) / norm
+    x[i] = v
+  }
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  const g = ctx.createGain()
+  g.gain.value = s.gain
+  src.connect(g)
+  connectTail(o, g, s)
+  src.start(t)
+  return t + len
+}
+
+/**
+ * A warm electric-piano note (two-operator FM, 1:1, whose brightness fades as it rings, with a
+ * faint tine at the strike): for the few musical moments (the jingle, the winners).
+ */
+export function keys(o: Out, t: number, s: Tail & { f: number; d: number; gain: number }) {
+  const { ctx } = o
+  const car = ctx.createOscillator()
+  car.frequency.value = s.f
+  const mod = ctx.createOscillator()
+  mod.frequency.value = s.f
+  const idx = ctx.createGain()
+  idx.gain.value = 0
+  idx.gain.setValueAtTime(s.f * 1.6, t)
+  idx.gain.setTargetAtTime(s.f * 0.25, t, 0.12)
+  mod.connect(idx).connect(car.frequency)
+  const g = ctx.createGain()
+  const end = envelope(g.gain, t, s.gain, 0.004, s.d)
+  // 1:1 FM puts a sideband at 0 Hz: block the DC it adds.
+  const dc = ctx.createBiquadFilter()
+  dc.type = 'highpass'
+  dc.frequency.value = 25
+  car.connect(dc).connect(g)
+  connectTail(o, g, s)
+  for (const osc of [car, mod]) {
+    osc.start(t)
+    osc.stop(end + 0.05)
+  }
+  if (s.f * 7 < ctx.sampleRate / 2.4) tone(o, t, { f: s.f * 7, d: 0.05, gain: s.gain * 0.12, pan: s.pan, verb: s.verb, dest: s.dest })
   return end
 }
