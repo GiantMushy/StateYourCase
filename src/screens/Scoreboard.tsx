@@ -5,6 +5,7 @@
 // imperatively. Past 500 points the scale stretches (scaleFor), so the leader's bar stays at the
 // top and the rest shrink with the marker lines.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createBus, sfx } from '../audio'
 import * as M from '../game/model'
 import { isOn, useGame } from '../game/store'
 import { listNames, METRIC_NAMES, useLang, useLocalized, useT, type StringKey } from '../i18n'
@@ -23,6 +24,7 @@ import {
   leadingRows,
   markerSteps,
   peakScale,
+  CALLOUT_HOLD,
   runScoreboardAnimation,
   scaleFor,
   type AnimValues,
@@ -354,6 +356,10 @@ export function Scoreboard() {
   impactRef.current = impact
 
   useEffect(() => {
+    // The reveal's sounds play on a bus of their own: skipping cuts what is still scheduled.
+    const bus = createBus()
+    let phase = 0
+    let running = true
     // A tap anywhere skips to the end (Unity: holding sped it up). Taps on the button still work.
     let skipped = false
     const skip = () => {
@@ -362,6 +368,9 @@ export function Scoreboard() {
       calloutAnim.current?.cancel()
       calloutAnim.current = null
       for (const a of shakeEl.current?.getAnimations() ?? []) a.cancel()
+      if (!running) return
+      bus.cut()
+      sfx.score.skip()
     }
     window.addEventListener('pointerdown', skip, true)
 
@@ -379,20 +388,31 @@ export function Scoreboard() {
           const metric = metrics[phase === 'metric1' ? 0 : 1]
           return metric ? t('Score_metric', t(METRIC_NAMES[metric])) : ''
         },
-        callout: (text) => calloutRef.current(text),
-        impact: () => impactRef.current(),
+        callout: (text) => {
+          if (text) sfx.score.callout(CALLOUT_HOLD, bus)
+          calloutRef.current(text)
+        },
+        impact: () => {
+          sfx.score.impact(phase++, bus)
+          impactRef.current()
+        },
+        grow: (seconds, amounts, down) => sfx.score.grow(seconds, Math.max(0, ...amounts.map(Math.abs)), down, bus),
+        climb: () => sfx.score.climb(bus),
       },
       () => skipped,
       ctrl.signal,
     ).then(() => {
       if (ctrl.signal.aborted) return
+      running = false
       // The leaders are crowned every round; the victory treatment only once the game is over.
       const leads = leadingRows(rows)
       setLeaders(leads)
       if (gameOver) setWinners(leads)
+      if (leads.length) sfx.score.winners(gameOver)
     })
     return () => {
       ctrl.abort()
+      bus.cut()
       window.removeEventListener('pointerdown', skip, true)
     }
   }, [rows, metrics, gameOver, dmVoted])

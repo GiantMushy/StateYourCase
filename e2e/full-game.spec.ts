@@ -132,4 +132,10 @@ test('three full rounds of a local game', async ({ page }) => {
   await tap(page, 'New Game', 'first') // (the side menu also has a "New Game" row)
   await waitScreen(page, 'PackSelection')
   expect(errors).toEqual([])
+
+  // Each part of the game made its sounds (the dev build logs every sound played: src/audio).
+  const played = new Set(await page.evaluate(() => (window as unknown as { __sfxLog: { name: string }[] }).__sfxLog.map((e) => e.name)))
+  const expected = ['keyDown', 'keyUp', 'nameAdd', 'drop', 'cardFlip', 'deckPress', 'deckLatch', 'deckRelease', 'motor', 'tapeSwap']
+  expected.push('callout', 'impact', 'grow', 'skip', 'winners', 'nextRound', 'newGame')
+  expect(expected.filter((name) => !played.has(name))).toEqual([])
 })

@@ -70,8 +70,8 @@ export const sfx = {
     /** A ballot's last card gliding in by itself, landing after `delay` seconds. */
     autoFill: (delay = 0) => play('autoFill', V.autoFill, undefined, { delay }),
   },
-  /** `count` cards flying to new places, `stagger` s apart, each landing `flight` s after it leaves. */
-  riffle: (count: number, stagger: number, flight = 0.22) => play('riffle', V.riffle, { count, stagger, flight }),
+  /** `count` cards flying to new places, `stagger` s apart, each landing `flight` s after it leaves (after `delay`). */
+  riffle: (count: number, stagger: number, flight = 0.2, delay = 0.05) => play('riffle', V.riffle, { count, stagger, flight }, { delay }),
 
   // ---------------------------------------------------------------- little extras
   dice: () => play('dice', V.dice, undefined),
@@ -82,6 +82,8 @@ export const sfx = {
   stamp: () => play('stamp', V.stamp, undefined),
   verdict: (correct: boolean) => play('verdict', V.verdict, { correct }),
   poke: (delay = 0) => play('poke', V.poke, undefined, { delay }),
+  /** The accuser's gavel coming down, `delay` s from now. */
+  gavel: (delay = 0) => play('gavelKnock', V.gavelKnock, undefined, { delay }),
   packSettle: () => play('packSettle', V.packSettle, undefined),
   /** The corruption card flipped to its face (`reveal`) or back. Never tells which card it is. */
   cardFlip: (reveal: boolean) => play('cardFlip', V.cardFlip, { reveal }),
@@ -99,12 +101,45 @@ export const sfx = {
   },
 
   // ---------------------------------------------------------------- screen changes
-  /** The new-game / next-round title card (timings from motion.ts). */
+  /** The new-game / next-round title card (timings from motion.ts; its pieces set off a few frames in). */
   title: (kind: 'newGame' | 'nextRound', cardIn: number, hold: number, round = 1) =>
-    kind === 'newGame' ? play('newGame', V.newGame, { cardIn, hold }) : play('nextRound', V.nextRound, { cardIn, hold, round }),
+    kind === 'newGame'
+      ? play('newGame', V.newGame, { cardIn, hold }, { delay: 0.04 })
+      : play('nextRound', V.nextRound, { cardIn, hold, round }, { delay: 0.04 }),
 
   /** The opening jingle. */
   jingle: () => play('jingle', V.jingle, undefined),
+}
+
+/** How a dragged card ended up: put in a place, traded places with the card there, or went back. */
+export type DragEnd = 'drop' | 'swap' | 'back'
+
+/**
+ * One card's drag: picked up on its first move, a tick for each new place it passes over (`null`:
+ * over nothing), and a sound for how it ends. Make one per screen (`useState(dragSounds)`).
+ */
+export function dragSounds() {
+  let active = false
+  let over: string | null = null
+  return {
+    move(target: string | null) {
+      if (!active) {
+        active = true
+        over = null
+        sfx.drag.pickup()
+      }
+      if (target === over) return
+      over = target
+      if (target) sfx.drag.over(target)
+    },
+    end(how: DragEnd) {
+      active = false
+      over = null
+      if (how === 'drop') sfx.drag.drop()
+      else if (how === 'swap') sfx.drag.swap()
+      else sfx.drag.back()
+    },
+  }
 }
 
 /** What a button sounds like (see useButton): pressed down, clicked, tapped while disabled. */

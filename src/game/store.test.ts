@@ -69,6 +69,16 @@ describe('settings', () => {
     expect(useGame.getState().setSetting('morfis', true)).toBe(false)
     expect(useGame.getState().settings).toMatchObject({ rounds: 3, morfis: false })
   })
+
+  it('leaves Sound free: never locked, and Morfís does not hold it', () => {
+    useGame.setState({ settingsLocked: true })
+    expect(useGame.getState().setSetting('sound', false)).toBe(true)
+    useGame.setState({ settingsLocked: false })
+    useGame.getState().setSetting('morfis', true)
+    expect(isOn(useGame.getState().settings, 'sound')).toBe(false)
+    expect(useGame.getState().setSetting('sound', true)).toBe(true)
+    expect(isOn(useGame.getState().settings, 'sound')).toBe(true)
+  })
 })
 
 describe('voting', () => {

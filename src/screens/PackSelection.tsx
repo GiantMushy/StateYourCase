@@ -2,6 +2,7 @@
 // float index driven directly while dragging and by a damped spring after release; the
 // screen background lerps between neighbouring pack colours.
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { BUBBLE, sfx } from '../audio'
 import { useGame } from '../game/store'
 import { fadeTint, paintTint } from '../shell/tint'
 import type { Pack } from '../game/types'
@@ -261,6 +262,7 @@ export function PackSelection() {
     let target = s.index
     if ((s.dragDx <= -SWIPE_THRESHOLD || s.dragVel <= -FLICK_VELOCITY) && s.index < CARDS.length - 1) target++
     else if ((s.dragDx >= SWIPE_THRESHOLD || s.dragVel >= FLICK_VELOCITY) && s.index > 0) target--
+    if (target !== s.index) sfx.packSettle()
     s.index = target
     setCurrentIndex(target)
     s.velocity = Math.max(-MAX_SEED_VELOCITY, Math.min(MAX_SEED_VELOCITY, -s.dragVel / SWIPE_THRESHOLD))
@@ -361,6 +363,8 @@ const PackCardBody = memo(function PackCardBody({ index, owned, front, onSelect 
         label={t(card.title)}
         text={{ fontSize: 150, auto: [60, 150], align: 'Left', margin: [45.071, 0, 141.973, 0] }}
         disabled={!owned || !front}
+        // Only the front card answers: a swipe starting on a neighbour's button stays quiet.
+        sound={front ? BUBBLE : null}
         onClick={() => onSelect(index)}
         overlay={!owned && <Img pos={[330, 9.25]} size={[100, 100]} sprite="Lock" />}
       />

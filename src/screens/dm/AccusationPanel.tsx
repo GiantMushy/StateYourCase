@@ -8,6 +8,7 @@
 // name; a wrong call shakes the accuser's name as it fades out. The points move as soon as the DM
 // answers: the animations are only the show, so leaving the screen mid-poke loses nothing.
 import { useEffect, useRef, useState } from 'react'
+import { sfx } from '../../audio'
 import { CONFIG } from '../../game/config'
 import * as M from '../../game/model'
 import { useGame } from '../../game/store'
@@ -46,6 +47,8 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
     if (step.kind === 'Default') {
       setStep({ kind: 'PlayerSelected', accuser: id })
       setStrike((s) => ({ id, n: s.n + 1 }))
+      // The gavel lands halfway through its swing (PlayerAccButton).
+      sfx.gavel(0.26)
     }
     else if (id === step.accuser) setStep({ kind: 'Default' })
     else if (step.kind === 'TargetSelected' && id === step.target) setStep({ kind: 'PlayerSelected', accuser: step.accuser })
@@ -55,6 +58,7 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
   const resolve = (correct: boolean) => {
     if (step.kind !== 'TargetSelected' || poking) return
     const { accuser, target } = step
+    sfx.verdict(correct)
     if (!correct) {
       update((g) => M.resolveIncorrectAccusation(g, accuser))
       setShake((s) => ({ id: accuser, n: s.n + 1 }))
@@ -64,6 +68,9 @@ export function AccusationPanel({ showTitle = true, ...rect }: RectProps & { sho
     update((g) => M.resolveCorrectAccusation(g, accuser, target))
     setPoking(true)
     setPoke((s) => ({ id: target, n: s.n + 1 }))
+    // The finger's two pokes (PlayerAccButton).
+    sfx.poke(0.33 * POKE_MS / 1000)
+    sfx.poke(0.54 * POKE_MS / 1000)
     pokeTimer.current = window.setTimeout(() => {
       setPoking(false)
       setStep({ kind: 'Default' })

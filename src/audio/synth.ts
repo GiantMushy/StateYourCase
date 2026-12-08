@@ -273,7 +273,7 @@ export interface Mode {
 export interface HitSpec extends Tail {
   modes: readonly Mode[]
   /** The contact noise at the start: level, length (s), and its colour (one-pole low-/high-pass, Hz). */
-  noise?: { a: number; d: number; lp?: number; hp?: number }
+  noise?: Burst
   gain: number
   /** Frequencies jittered by up to this fraction, levels and ring times by twice that: no two hits alike. */
   vary?: number
@@ -281,57 +281,133 @@ export interface HitSpec extends Tail {
   drive?: number
 }
 
+/** A burst of noise: level, length to -60 dB (s), one-pole low-/high-pass (Hz). */
+export interface Burst {
+  a: number
+  d: number
+  lp?: number
+  hp?: number
+}
+
+// Sample-level building blocks. Mechanical sounds (a deck key's clack, a cassette's rattle, a
+// scrape) are made of events a millisecond or two apart, so they are rendered into a buffer
+// sample by sample rather than scheduled as nodes.
+
+/** Modes and bursts stop once 80 dB down. */
+const SILENT = 1e-4
+
 /**
- * A knock, click or clack: modal synthesis of something struck, rendered into a short buffer
- * (a few decaying sinusoids for its resonances, a burst of contact noise, a little saturation).
- * Plastic, wood and metal parts sound like this, which oscillators and filters only imitate.
+ * Adds decaying sinusoids (`modes`, jittered by `vary`) into `x` from sample `at`; `wobble` warbles
+ * them (springs). A steady mode runs as a two-multiply recurrence (a damped oscillator), so a whole
+ * cassette swap renders in a few milliseconds even on a phone; only a gliding or warbling one
+ * computes its phase sample by sample.
  */
-export function hit(o: Out, t: number, s: HitSpec) {
-  const { ctx, rand } = o
-  const sr = ctx.sampleRate
-  const vary = s.vary ?? 0.05
-  const jitter = (x: number, k: number) => x * (1 + (rand() * 2 - 1) * k)
-  const modes = s.modes.map((m) => ({ ...m, f: jitter(m.f, vary), d: jitter(m.d, vary * 2), a: jitter(m.a, vary * 2) }))
-  const len = Math.max(0.01, ...modes.map((m) => m.d), s.noise?.d ?? 0) + 0.005
-  const n = Math.ceil(len * sr)
-  const buf = ctx.createBuffer(1, n, sr)
-  const x = buf.getChannelData(0)
-  for (const m of modes) {
-    const k = 6.9 / m.d / sr
-    const drop = m.drop ?? 0
-    let phase = rand() * Math.PI * 2
-    for (let i = 0; i < n; i++) {
-      const amp = m.a * Math.exp(-k * i)
-      if (amp < 1e-5) break
-      x[i] += amp * Math.sin(phase)
-      phase += (2 * Math.PI * m.f * (1 + drop * Math.exp(-i / (0.015 * sr)))) / sr
+export function addModes(x: Float32Array, sr: number, rand: Rand, modes: readonly Mode[], at = 0, vary = 0.05, wobble = 0) {
+  const jitter = (v: number, k: number) => v * (1 + (rand() * 2 - 1) * k)
+  for (const m0 of modes) {
+    const f = jitter(m0.f, vary)
+    const d = jitter(m0.d, vary * 2)
+    const a = jitter(m0.a, vary * 2)
+    if (a <= SILENT || f >= sr / 2) continue
+    const decay = Math.exp(-6.9 / d / sr)
+    const n = Math.min(x.length - Math.max(0, at), Math.ceil((Math.log(SILENT / a) / Math.log(decay)) | 0))
+    const phase0 = rand() * Math.PI * 2
+    const drop = m0.drop ?? 0
+    const w = (2 * Math.PI * f) / sr
+    const start = Math.max(0, at)
+    if (!drop && !wobble) {
+      // y[k] = 2·r·cos(w)·y[k-1] − r²·y[k-2]: an exponentially decaying sine.
+      const c = 2 * decay * Math.cos(w)
+      const r2 = decay * decay
+      let y1 = a * Math.sin(phase0 - w) / decay
+      let y0 = a * Math.sin(phase0)
+      for (let k = 0; k < n; k++) {
+        x[start + k] += y0
+        const y = c * y0 - r2 * y1
+        y1 = y0
+        y0 = y
+      }
+      continue
+    }
+    const wobbleRate = (2 * Math.PI * (18 + rand() * 14)) / sr
+    const dropDecay = Math.exp(-1 / (0.015 * sr))
+    let amp = a
+    let bend = drop
+    let phase = phase0
+    for (let k = 0; k < n; k++) {
+      x[start + k] += amp * Math.sin(phase)
+      phase += w * (1 + bend + (wobble ? wobble * Math.sin(k * wobbleRate) : 0))
+      amp *= decay
+      bend *= dropDecay
     }
   }
-  if (s.noise) {
-    const { a, d } = s.noise
-    const lp = s.noise.lp ? 1 - Math.exp((-2 * Math.PI * s.noise.lp) / sr) : 1
-    const hp = s.noise.hp ? Math.exp((-2 * Math.PI * s.noise.hp) / sr) : 0
-    const k = 6.9 / d / sr
-    let low = 0
-    let prevIn = 0
-    let high = 0
-    const end = Math.min(n, Math.ceil(d * sr))
-    for (let i = 0; i < end; i++) {
-      low += lp * (rand() * 2 - 1 - low)
-      high = hp * (high + low - prevIn)
-      prevIn = low
-      x[i] += (hp ? high : low) * a * Math.exp(-k * i)
-    }
+}
+
+/** Adds a decaying burst of filtered noise into `x` from sample `at`. */
+export function addBurst(x: Float32Array, sr: number, rand: Rand, b: Burst, at = 0) {
+  const lp = b.lp ? 1 - Math.exp((-2 * Math.PI * b.lp) / sr) : 1
+  const hp = b.hp ? Math.exp((-2 * Math.PI * b.hp) / sr) : 0
+  const decay = Math.exp(-6.9 / b.d / sr)
+  let env = b.a
+  let low = 0
+  let prev = 0
+  let high = 0
+  const end = Math.min(x.length, at + Math.ceil(b.d * sr))
+  for (let i = Math.max(0, at); i < end && env > SILENT * 0.1; i++) {
+    low += lp * (rand() * 2 - 1 - low)
+    high = hp * (high + low - prev)
+    prev = low
+    x[i] += (hp ? high : low) * env
+    env *= decay
   }
-  // A 0.3 ms fade in (no click from the very first sample) and the saturation.
-  const fade = Math.ceil(0.0003 * sr)
+}
+
+/**
+ * Adds a scrape into `x`: stick-slip friction, a run of tiny noise grains (`density` per second)
+ * over `dur` seconds from sample `at`, its level following `shape` (0–1 through the scrape → 0–1).
+ */
+export function addScrape(
+  x: Float32Array,
+  sr: number,
+  rand: Rand,
+  s: { at: number; dur: number; density: number; a: number; lp?: number; hp?: number; shape?: (u: number) => number },
+) {
+  const n = Math.ceil(s.dur * sr)
+  const grains = Math.round(s.dur * s.density)
+  for (let g = 0; g < grains; g++) {
+    const u = rand()
+    const level = (s.shape?.(u) ?? 1) * s.a * (0.3 + 0.7 * rand())
+    addBurst(x, sr, rand, { a: level, d: 0.0008 + rand() * 0.0025, lp: s.lp, hp: s.hp }, s.at + Math.floor(u * n))
+  }
+}
+
+/** Random inharmonic resonances of a sheet-metal part: `count` modes between lo and hi (Hz). */
+export function metalModes(rand: Rand, count: number, lo: number, hi: number, d: readonly [number, number], a: number): Mode[] {
+  return Array.from({ length: count }, (_, i) => ({
+    f: lo * (hi / lo) ** rand(),
+    d: d[0] + (d[1] - d[0]) * rand(),
+    a: a * (1 - (0.6 * i) / count) * (0.5 + rand() * 0.5),
+  }))
+}
+
+/** A buffer `seconds` long to draw into, at `o`'s sample rate. */
+export function samples(o: Out, seconds: number) {
+  return new Float32Array(Math.ceil(seconds * o.ctx.sampleRate))
+}
+
+/** Plays drawn samples at `t`, faded in over 0.3 ms and softly saturated by `drive`. */
+export function playSamples(o: Out, t: number, x: Float32Array, s: Tail & { gain: number; drive?: number }) {
+  const { ctx } = o
+  const fade = Math.ceil(0.0003 * ctx.sampleRate)
   const drive = s.drive ?? 0
   const norm = drive ? Math.tanh(drive) : 1
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < x.length; i++) {
     let v = x[i] * (i < fade ? i / fade : 1)
     if (drive) v = Math.tanh(v * drive) / norm
     x[i] = v
   }
+  const buf = ctx.createBuffer(1, x.length, ctx.sampleRate)
+  buf.getChannelData(0).set(x)
   const src = ctx.createBufferSource()
   src.buffer = buf
   const g = ctx.createGain()
@@ -339,7 +415,20 @@ export function hit(o: Out, t: number, s: HitSpec) {
   src.connect(g)
   connectTail(o, g, s)
   src.start(t)
-  return t + len
+  return t + x.length / ctx.sampleRate
+}
+
+/**
+ * A knock, click or clack: modal synthesis of something struck (a few decaying sinusoids for its
+ * resonances, a burst of contact noise, a little saturation). Plastic, wood and metal parts sound
+ * like this, which oscillators and filters only imitate.
+ */
+export function hit(o: Out, t: number, s: HitSpec) {
+  const len = Math.max(0.01, ...s.modes.map((m) => m.d * (1 + 2 * (s.vary ?? 0.05))), s.noise?.d ?? 0) + 0.005
+  const x = samples(o, len)
+  addModes(x, o.ctx.sampleRate, o.rand, s.modes, 0, s.vary ?? 0.05)
+  if (s.noise) addBurst(x, o.ctx.sampleRate, o.rand, s.noise)
+  return playSamples(o, t, x, s)
 }
 
 /**

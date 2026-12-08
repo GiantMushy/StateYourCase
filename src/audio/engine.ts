@@ -69,6 +69,8 @@ function create(): Chain | null {
     if (session) session.type = 'ambient'
     const ctx = new AudioCtor({ latencyHint: 'interactive' })
     chain = { ctx, ...buildChain(ctx) }
+    // The native web views allow sound without a gesture, but a context can still start suspended.
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     ctx.addEventListener('statechange', listenForGestures)
     listenForGestures()
     return chain
@@ -106,10 +108,11 @@ function listenForGestures() {
  */
 export function initAudio(native: boolean) {
   if (typeof window === 'undefined') return
-  if (native) {
-    allowed = true
-    create()
-  } else listenForGestures()
+  // The native apps may always start sound. A browser may too, if the player has already been
+  // playing on this site (Chrome's media engagement); otherwise the context waits for a gesture.
+  allowed = true
+  create()
+  if (!native) listenForGestures()
   document.addEventListener('visibilitychange', () => {
     const c = chain?.ctx
     if (!c) return

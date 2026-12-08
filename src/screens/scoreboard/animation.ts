@@ -42,7 +42,7 @@ export function markerSteps(scale: number) {
 }
 const INITIAL_HOLD_DELAY = 0.25
 /** Not in Unity: each phase is first named in the middle of the screen, for this long… */
-const CALLOUT_HOLD = 0.85
+export const CALLOUT_HOLD = 0.85
 /** …then lands ("bam": the callout punches out, the screen shakes) and the bars shoot up. */
 const PER_PHASE_DURATION = 0.4
 const INTER_PHASE_DELAY = 0.45
@@ -134,6 +134,10 @@ export interface AnimCallbacks {
   callout: (text: string | null) => void
   /** The points land: a short screen shake. */
   impact: () => void
+  /** The bars start moving for `seconds`, by `amounts` per row; `down` for a deduction (for sound). */
+  grow?: (seconds: number, amounts: number[], down: boolean) => void
+  /** A total below zero starts climbing back to it (for sound). */
+  climb?: () => void
 }
 
 export type Phase = 'votes' | 'metric1' | 'metric2' | 'metric3' | 'corruptions' | 'stolen' | 'penalties'
@@ -195,6 +199,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
   await wait(INITIAL_HOLD_DELAY)
 
   const addToBar = async (bar: 'group' | 'corr', delta: number[]) => {
+    if (!isSkipped()) cb.grow?.(PER_PHASE_DURATION, delta, false)
     const start = [...v[bar]]
     const set = (eased: number) => {
       for (let i = 0; i < n; i++) {
@@ -212,6 +217,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
 
   // Drains Group, then Corruption, then Old; the remainder overflows into the counter.
   const deduct = async (amounts: number[]) => {
+    if (!isSkipped()) cb.grow?.(DEDUCT_DURATION, amounts, true)
     const start = { group: [...v.group], corr: [...v.corr], old: [...v.old] }
     const cascade = (i: number, amount: number) => {
       let remaining = amount
@@ -275,6 +281,7 @@ export async function runScoreboardAnimation(rows: Row[], cb: AnimCallbacks, isS
   const under = rows.map((_, i) => v.totals[i] < 0)
   if (under.some(Boolean)) {
     await wait(FLOOR_HOLD)
+    if (!isSkipped()) cb.climb?.()
     const from = [...v.overflow]
     // Total = bars − overflow, so an overflow equal to the bars puts the total at zero.
     const to = rows.map((_, i) => (under[i] ? v.old[i] + v.group[i] + v.corr[i] : from[i]))

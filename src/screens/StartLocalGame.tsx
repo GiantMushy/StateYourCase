@@ -4,6 +4,7 @@
 // CONFIG.maxPlayers players. A case-insensitive duplicate name (typed in any field) swaps the
 // instructions for the error text and disables Next.
 import { useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { sfx } from '../audio'
 import { CONFIG } from '../game/config'
 import { playerList } from '../game/model'
 import { useGame } from '../game/store'
@@ -113,9 +114,13 @@ export function StartLocalGame() {
     }
     if (playerCount() >= CONFIG.maxPlayers) return false
     const name = clampName(value)
-    if (isDuplicateName(name)) return false
+    if (isDuplicateName(name)) {
+      sfx.denied()
+      return false
+    }
     setError(DEFAULT_INPUT, false)
     addPlayer(name)
+    sfx.nameAdd()
     setDraft('')
     return playerCount() < CONFIG.maxPlayers
   }
@@ -123,6 +128,7 @@ export function StartLocalGame() {
   const deletePlayer = (id: number) => {
     if (!playerExists(id)) return
     removePlayer(id)
+    sfx.poof()
     setError(id, false)
   }
 
@@ -134,7 +140,7 @@ export function StartLocalGame() {
     if (!playerExists(id)) return
     if (!value.trim()) return deletePlayer(id)
     const name = clampName(value)
-    if (isDuplicateName(name, id)) return
+    if (isDuplicateName(name, id)) return sfx.denied()
     renamePlayer(id, name)
     setError(id, false)
   }
@@ -286,6 +292,7 @@ function PlayerEntry({ player, placeholder, onChange, onEndEdit, onDelete }: {
 
 /** "KickContainer": a ColorTint button whose tint target is only the trash icon. */
 function KickButton({ onClick }: { onClick: () => void }) {
+  // Its sound is the name's poof (deletePlayer), which an emptied name makes too.
   const { visual, handlers } = useButton({ onClick })
   const tint = visual === 'pressed' ? 0xc8 / 255 : visual === 'highlighted' ? 0xf5 / 255 : 1
   return (

@@ -5,6 +5,7 @@
 // points. The card grows with its description. Once the player is caught (Player.isAccused) the
 // card drains to grey, the toggle locks and a "Stolen Points" stamp slams onto it.
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { sfx } from '../../audio'
 import * as M from '../../game/model'
 import { useGame } from '../../game/store'
 import type { Corruption, CorruptionType, Player } from '../../game/types'
@@ -14,6 +15,8 @@ import { Rect, STRETCH, type RectProps } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
 import { buttonTransition, useButton, type StateDurations } from '../../ui/useButton'
 import { TEXT_COLOR, TYPE_LABEL } from '../corruption/style'
+
+const STAMP = { click: sfx.stamp }
 
 export const CARD_W = 800
 /** Card height without description text; the description sits below the header. */
@@ -76,7 +79,12 @@ export function ObjectiveCard({ player, corruption, readOnly }: { player: Player
     else if (!completed && was.completed && !stolen) retract(checkRef.current, pillRef.current)
   }, [completed, stolen, k])
 
-  const { visual, handlers } = useButton({ onClick: () => update((g) => M.setCorruptionCompleted(g, player.id, !completed)), disabled: stolen || readOnly })
+  const { visual, handlers } = useButton({
+    onClick: () => update((g) => M.setCorruptionCompleted(g, player.id, !completed)),
+    disabled: stolen || readOnly,
+    // The same stamp either way: the table shouldn't hear what the DM marked.
+    sound: STAMP,
+  })
   const down = visual === 'pressed'
   const capMove: CSSProperties = {
     position: 'absolute',

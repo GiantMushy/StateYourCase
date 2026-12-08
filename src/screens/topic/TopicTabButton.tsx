@@ -2,6 +2,7 @@
 // The selected tab is locked down like a cassette-deck key: no hover or press effect while
 // toggled (Unity let Highlighted/Pressed play over it; changed on request).
 import type { CSSProperties } from 'react'
+import { sfx } from '../../audio'
 import { Img } from '../../ui/Img'
 import { Rect, STRETCH, type RectProps, type V2 } from '../../ui/Rect'
 import { Text } from '../../ui/Text'
@@ -43,8 +44,10 @@ export interface TopicTabButtonProps extends RectProps {
   onClick: () => void
 }
 
+const TAB_SOUND = { click: sfx.tab }
+
 export function TopicTabButton({ variant, label, toggled, onClick, style, ...rect }: TopicTabButtonProps) {
-  const { visual: raw, handlers } = useButton({ onClick: toggled ? undefined : onClick })
+  const { visual: raw, handlers } = useButton({ onClick: toggled ? undefined : onClick, sound: toggled ? null : TAB_SOUND })
   const visual: ButtonVisual = toggled ? 'selected' : raw
   const down = visual === 'pressed' || visual === 'selected'
   const d = variant.durations[visual]

@@ -3,6 +3,7 @@
 // is the equivalent of the Unity panel's OnEnable. ScreenHost animates screen changes, with a
 // snapshot of the screen that just unmounted (shell/motion.ts).
 import { useEffect, useState, type ComponentType } from 'react'
+import { sfx } from './audio'
 import { useGame } from './game/store'
 import type { Screen } from './game/types'
 import { Accusations } from './screens/Accusations'
@@ -63,6 +64,11 @@ export default function App() {
   useEffect(() => {
     Promise.all([preloadSprites(), document.fonts.load('100px Iceland')]).then(() => setReady(true))
   }, [])
+  // The opening jingle, as the title screen first shows. The native apps can always play it; a
+  // browser only if it already allows this site sound (otherwise sound starts at the first tap).
+  useEffect(() => {
+    if (ready && useGame.getState().screen === 'LocalVsOnline') sfx.jingle()
+  }, [ready])
 
   const screen = useGame((s) => s.screen)
   const visit = useGame((s) => s.screenVisit)

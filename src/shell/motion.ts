@@ -78,7 +78,7 @@ const LAUNCH = { crouch: 0.07, fly: 0.26, depth: 28 }
 const FALL = { hop: 900, gravity: 26000, spin: 30, drift: 80 }
 
 /** Title card choreography (s): when it starts arriving, and when it leaves as the new screen arrives. */
-const TITLE: Record<TitleKind, { cardIn: number; hold: number }> = {
+export const TITLE: Record<TitleKind, { cardIn: number; hold: number }> = {
   nextRound: { cardIn: 0.26, hold: 0.95 },
   newGame: { cardIn: 0.36, hold: 1 },
 }
@@ -776,7 +776,7 @@ export function enterScreen(kind: NavKind) {
 /** Each card's flight: about 90% there in 200 ms, a small overshoot, home within ~0.55 s. */
 const FLY: Spring = { omega: 16, zeta: 0.72 }
 /** Cards set off one after another, top to bottom (s). */
-const FLY_STAGGER = 0.035
+export const FLY_STAGGER = 0.035
 
 /**
  * Sends each element from where it was (`from`: offset from its new place, canvas units) to its

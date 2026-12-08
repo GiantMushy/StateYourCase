@@ -3,7 +3,27 @@
 // few warm musical moments (the jingle, the winners). Every hit varies a little from play to play
 // through the seeded `o.rand`; anything a voice needs to know about the moment comes in its params,
 // and the choosing of those lives in variation.ts / index.ts.
-import { between, bell, detune, hit, keys, midiHz, noise, swell, tone, type Mode, type Out, type Voice } from './synth'
+import {
+  addBurst,
+  addModes,
+  addScrape,
+  between,
+  bell,
+  detune,
+  hit,
+  keys,
+  metalModes,
+  midiHz,
+  noise,
+  playSamples,
+  samples,
+  swell,
+  tone,
+  type Mode,
+  type Out,
+  type Rand,
+  type Voice,
+} from './synth'
 
 const D3 = midiHz(50)
 const chord = (root: number, steps: readonly number[]) => steps.map((s) => root * 2 ** (s / 12))
@@ -166,206 +186,216 @@ export const tab: Voice = (o, t) => {
 
 // ------------------------------------------------------------------------------------------
 // Cassette deck (DM screen)
+//
+// A piano-key deck: pushing a key drags its lever along the chassis (a gritty scrape), it bottoms
+// out on the latch with a sharp clack (plastic key, sheet metal, the chassis; the parts bounce a
+// couple of times within a few ms), the head plate and pinch roller are shoved forward (a duller
+// chunk) and the return spring rings for a moment. Let go, the key rises a hair and catches its
+// latch (a small tic). Stop lets every latched key out: they spring up against their stops.
+
+/** ms → samples at `sr`. */
+const msAt = (sr: number, ms: number) => Math.round((ms * sr) / 1000)
 
 /**
- * A deck key going down, as a real piano-key deck does it: the finger meets the plastic key top
- * (a tick and the scrape of its travel), the key bottoms out and the mechanism engages
- * ("ka-CHUNK", two impacts a few ms apart) and the metal frame rings for a moment. `heavy`: Stop.
+ * A chattering impact into `x` at sample `at`: a plastic part (`plastic`: its lowest resonance)
+ * slamming onto sheet metal (`bright`: how much of it) on a chassis (`low`), bouncing twice.
  */
+function clack(x: Float32Array, sr: number, r: Rand, at: number, c: { level: number; plastic: number; low: number; bright?: number }) {
+  const metal = metalModes(r, 7, 1800, 9000, [0.008, 0.04], 0.32 * (c.bright ?? 1))
+  const bounces: [number, number][] = [
+    [0, 1],
+    [between(r, 1.2, 2.2), between(r, 0.45, 0.65)],
+    [between(r, 3.5, 6), between(r, 0.2, 0.35)],
+  ]
+  for (const [delay, k] of bounces) {
+    const a = at + msAt(sr, delay)
+    const lv = c.level * k
+    addModes(x, sr, r, [
+      { f: c.plastic, d: 0.022, a: 0.7 * lv },
+      { f: c.plastic * 2.21, d: 0.014, a: 0.45 * lv },
+      { f: c.plastic * 3.63, d: 0.008, a: 0.25 * lv },
+    ], a, 0.08)
+    addModes(x, sr, r, metal.map((m) => ({ ...m, a: m.a * lv })), a, 0.01)
+    addModes(x, sr, r, [
+      { f: c.low, d: 0.03, a: 0.5 * lv, drop: 0.12 },
+      { f: c.low * 2.4, d: 0.02, a: 0.25 * lv },
+    ], a, 0.06)
+    addBurst(x, sr, r, { a: 0.9 * lv, d: 0.003, lp: 9000, hp: 500 }, a)
+  }
+}
+
+/** A latch catching (or letting go): a small, bright metal tic and its pawl settling. */
+function latchTic(x: Float32Array, sr: number, r: Rand, at: number, level: number) {
+  for (const [delay, k] of [
+    [0, 1],
+    [between(r, 2, 3.2), 0.4],
+  ] as const) {
+    const a = at + msAt(sr, delay)
+    addModes(x, sr, r, metalModes(r, 4, 3500, 8500, [0.004, 0.012], 0.35 * level * k), a, 0)
+    addModes(x, sr, r, [{ f: between(r, 1700, 2100), d: 0.01, a: 0.3 * level * k }], a, 0.05)
+    addBurst(x, sr, r, { a: 0.4 * level * k, d: 0.0015, hp: 3500 }, a)
+  }
+}
+
+/** A coil spring's ring after a jolt (a faint, warbling zing). */
+function springRing(x: Float32Array, sr: number, r: Rand, at: number, level: number, d = 0.18) {
+  addModes(x, sr, r, [
+    { f: between(r, 2000, 2900), d, a: 0.06 * level },
+    { f: between(r, 3500, 4700), d: d * 0.7, a: 0.035 * level },
+  ], at, 0, 0.006)
+}
+
+/** A deck key pushed all the way down (`heavy`: Stop, the biggest key). */
 export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
+  const sr = o.ctx.sampleRate
   const r = o.rand
-  hit(o, t, {
-    modes: [
-      { f: 2600, d: 0.008, a: 0.5 },
-      { f: 4300, d: 0.005, a: 0.35 },
-      { f: 1500, d: 0.01, a: 0.25 },
-    ],
-    noise: { a: 0.4, d: 0.003, hp: 2000 },
-    gain: 0.06,
-    vary: 0.08,
-  })
-  swell(o, t + 0.004, { rise: 0.012, fall: 0.03, gain: 0.02, filter: { type: 'bandpass', f: 2200, q: 1.5 } })
-  const at = t + between(r, 0.028, 0.04)
-  hit(o, at, {
-    modes: [
-      { f: 150, d: 0.05, a: 1, drop: 0.15 },
-      { f: 330, d: 0.04, a: 0.7 },
-      { f: 760, d: 0.03, a: 0.55 },
-      { f: 1480, d: 0.02, a: 0.4 },
-      { f: 3100, d: 0.01, a: 0.25 },
-    ],
-    noise: { a: 0.9, d: 0.008, lp: 5000, hp: 300 },
-    gain: p.heavy ? 0.26 : 0.2,
-    drive: 1.5,
-    vary: 0.06,
-  })
-  hit(o, at + between(r, 0.01, 0.016), {
-    modes: [
-      { f: 520, d: 0.03, a: 0.8 },
-      { f: 1150, d: 0.02, a: 0.5 },
-      { f: 2500, d: 0.012, a: 0.35 },
-    ],
-    noise: { a: 0.6, d: 0.004, hp: 800 },
-    gain: p.heavy ? 0.14 : 0.1,
-    vary: 0.08,
-  })
-  hit(o, at, {
-    modes: [
-      { f: 2950, d: 0.08, a: 0.3 },
-      { f: 4650, d: 0.06, a: 0.2 },
-      { f: 6900, d: 0.04, a: 0.12 },
-    ],
-    gain: 0.025,
-    vary: 0.04,
-  })
+  const x = samples(o, 0.34)
+  // The finger on the key top.
+  addModes(x, sr, r, [
+    { f: 3200, d: 0.004, a: 0.12 },
+    { f: 5300, d: 0.003, a: 0.08 },
+  ], 0, 0.1)
+  addBurst(x, sr, r, { a: 0.15, d: 0.002, hp: 3000 })
+  // The lever scraping along the chassis on its way down.
+  const travel = between(r, 34, 46)
+  addScrape(x, sr, r, { at: msAt(sr, 3), dur: (travel - 4) / 1000, density: 900, a: 0.12, lp: 7000, hp: 1800, shape: (u) => 0.4 + 0.6 * u })
+  // Bottoming out on the latch.
+  const at = msAt(sr, travel)
+  clack(x, sr, r, at, { level: p.heavy ? 1.15 : 1, plastic: between(r, 1050, 1300), low: between(r, 180, 220) })
+  // The head plate and pinch roller shoved forward: a duller chunk, a rattle of metal.
+  const chunk = at + msAt(sr, between(r, 9, 16))
+  addModes(x, sr, r, [
+    { f: 300, d: 0.035, a: 0.55, drop: 0.1 },
+    { f: 690, d: 0.025, a: 0.4 },
+    { f: 1550, d: 0.015, a: 0.25 },
+  ], chunk, 0.08)
+  addBurst(x, sr, r, { a: 0.45, d: 0.006, lp: 3000, hp: 200 }, chunk)
+  for (const d of [6, 13]) addModes(x, sr, r, metalModes(r, 3, 3000, 7000, [0.005, 0.012], 0.12), chunk + msAt(sr, d + r() * 3), 0)
+  springRing(x, sr, r, at, 1)
+  playSamples(o, t, x, { gain: 0.2, drive: 1.6, verb: 0.04 })
 }
 
-/** Let go, a key rises a hair and catches in its latch (Play, Pause, Stop): a small metal snick. */
+/** Let go, a key rises a hair and catches in its latch (Play, Pause, Stop). */
 export const deckLatch: Voice = (o, t) => {
-  hit(o, t, {
-    modes: [
-      { f: 5300, d: 0.006, a: 0.5 },
-      { f: 7800, d: 0.004, a: 0.3 },
-      { f: 1900, d: 0.01, a: 0.3 },
-    ],
-    noise: { a: 0.5, d: 0.002, hp: 4000 },
-    gain: 0.05,
-    vary: 0.05,
-  })
+  const x = samples(o, 0.06)
+  latchTic(x, o.ctx.sampleRate, o.rand, 0, 1)
+  playSamples(o, t, x, { gain: 0.14, drive: 1.2 })
 }
 
-/** A latched key let out: the latch lets go, the key springs up against its stop, the spring twangs faintly. */
+/** A latched key let out: the latch lets go, the key springs up against its stop, its spring rings. */
 export const deckRelease: Voice = (o, t) => {
-  deckLatch(o, t)
-  hit(o, t + 0.012, {
-    modes: [
-      { f: 1250, d: 0.025, a: 0.8 },
-      { f: 2700, d: 0.015, a: 0.5 },
-      { f: 480, d: 0.03, a: 0.5 },
-      { f: 5200, d: 0.006, a: 0.2 },
-    ],
-    noise: { a: 0.7, d: 0.004, hp: 1000 },
-    gain: 0.12,
-    vary: 0.08,
-  })
-  hit(o, t + 0.012, {
-    modes: [
-      { f: 880, d: 0.12, a: 0.25 },
-      { f: 1780, d: 0.09, a: 0.15 },
-    ],
-    gain: 0.025,
-    vary: 0.05,
-  })
+  const sr = o.ctx.sampleRate
+  const r = o.rand
+  const x = samples(o, 0.3)
+  latchTic(x, sr, r, 0, 0.8)
+  const at = msAt(sr, between(r, 7, 11))
+  clack(x, sr, r, at, { level: 0.8, plastic: between(r, 1300, 1600), low: between(r, 240, 280), bright: 0.7 })
+  springRing(x, sr, r, at, 1.2, 0.22)
+  playSamples(o, t, x, { gain: 0.18, drive: 1.5, verb: 0.04 })
 }
 
-/** The tape transport running up (`on`) or winding down: a soft, fluttering motor. */
+/** The transport running up (`on`) or winding down: a quiet little motor's whirr. */
 export const motor: Voice<{ on: boolean }> = (o, t, p) => {
+  tone(o, t, { f: p.on ? 90 : 150, f2: p.on ? 150 : 70, glide: p.on ? 0.15 : 0.3, a: 0.03, d: p.on ? 0.3 : 0.35, gain: 0.014 })
+  swell(o, t, { rise: 0.06, fall: 0.28, gain: 0.012, filter: { type: 'bandpass', f: p.on ? 300 : 650, f2: p.on ? 650 : 250, sweep: 0.3, q: 3 } })
+}
+
+/** A cassette shell landing: a hollow plastic box's knock. */
+function cassetteKnock(x: Float32Array, sr: number, r: Rand, at: number, level: number) {
+  addModes(x, sr, r, [
+    { f: between(r, 520, 620), d: 0.03, a: 0.7 * level },
+    { f: between(r, 1250, 1450), d: 0.02, a: 0.5 * level },
+    { f: between(r, 2300, 2700), d: 0.012, a: 0.35 * level },
+    { f: between(r, 180, 220), d: 0.04, a: 0.4 * level, drop: 0.1 },
+  ], at, 0.05)
+  addBurst(x, sr, r, { a: 0.8 * level, d: 0.004, lp: 7000, hp: 300 }, at)
+}
+
+/** The reels and hubs loose inside a cassette: little plastic clicks, fewer and softer as they settle. */
+function cassetteRattle(x: Float32Array, sr: number, r: Rand, at: number, count: number, level: number) {
+  let a = at
+  for (let i = 0; i < count; i++) {
+    const lv = level * (1 - i / (count + 1)) * (0.6 + 0.4 * r())
+    addModes(x, sr, r, [
+      { f: between(r, 1600, 2600), d: 0.008, a: 0.5 * lv },
+      { f: between(r, 3500, 5200), d: 0.005, a: 0.3 * lv },
+    ], a, 0)
+    addBurst(x, sr, r, { a: 0.3 * lv, d: 0.0015, hp: 2000 }, a)
+    a += msAt(sr, between(r, 8, 22))
+  }
+}
+
+/**
+ * The reels whirring round as the counter rewinds: hiss chopped by the gears' teeth (on the
+ * audio thread: a noise source through a band-pass, its level ticked by a fast square wave).
+ */
+function reelWhirr(o: Out, t: number, d: number) {
   const { ctx } = o
   const src = ctx.createBufferSource()
   src.buffer = o.noise
   src.loop = true
   const bp = ctx.createBiquadFilter()
   bp.type = 'bandpass'
-  bp.Q.value = 3.5
-  bp.frequency.setValueAtTime(p.on ? 260 : 620, t)
-  bp.frequency.exponentialRampToValueAtTime(p.on ? 620 : 220, t + 0.35)
-  const flutter = ctx.createGain()
-  flutter.gain.value = 0.6
+  bp.frequency.value = 3600
+  bp.Q.value = 1.2
+  const teeth = ctx.createGain()
+  teeth.gain.value = 0.5
   const lfo = ctx.createOscillator()
-  lfo.frequency.value = 16
+  lfo.type = 'square'
+  lfo.frequency.setValueAtTime(30, t)
+  lfo.frequency.linearRampToValueAtTime(55, t + d * 0.5)
+  lfo.frequency.linearRampToValueAtTime(40, t + d)
   const depth = ctx.createGain()
-  depth.gain.value = 0.4
-  lfo.connect(depth).connect(flutter.gain)
+  depth.gain.value = 0.45
+  lfo.connect(depth).connect(teeth.gain)
   const g = ctx.createGain()
   g.gain.value = 0
   g.gain.setValueAtTime(0, t)
-  g.gain.linearRampToValueAtTime(0.03, t + (p.on ? 0.08 : 0.01))
-  g.gain.setTargetAtTime(0, t + (p.on ? 0.2 : 0.05), 0.1)
-  src.connect(bp).connect(flutter).connect(g).connect(o.dest)
+  g.gain.linearRampToValueAtTime(0.03, t + d * 0.2)
+  g.gain.setValueAtTime(0.03, t + d * 0.75)
+  g.gain.linearRampToValueAtTime(0, t + d)
+  src.connect(bp).connect(teeth).connect(g).connect(o.dest)
   src.start(t, o.rand())
   lfo.start(t)
-  src.stop(t + 0.7)
-  lfo.stop(t + 0.7)
-  tone(o, t, { type: 'sawtooth', f: p.on ? 32 : 58, f2: p.on ? 58 : 28, glide: 0.3, a: 0.04, d: 0.45, gain: 0.03, filter: { type: 'lowpass', f: 260 } })
-}
-
-/** A cassette clattering: the box's few loose parts. */
-function rattle(o: Out, t: number, gain: number, count = 3) {
-  const r = o.rand
-  let at = t
-  for (let i = 0; i < count; i++) {
-    hit(o, at, {
-      modes: [
-        { f: between(r, 1800, 2600), d: 0.01, a: 0.6 },
-        { f: between(r, 3600, 4800), d: 0.006, a: 0.3 },
-      ],
-      noise: { a: 0.3, d: 0.002, hp: 2000 },
-      gain: gain * (1 - i / (count + 1)),
-    })
-    at += between(r, 0.012, 0.022)
-  }
+  src.stop(t + d + 0.05)
+  lfo.stop(t + d + 0.05)
 }
 
 /**
- * One team's tape out and the next one in, over `duration` (the swap's 0.9 s): the eject lets go
- * and the cassette pops up with a clatter, it is slid away, the counter rewinds (a fast-wind whine
- * with tape hiss), the next cassette slides in and drops into the well with a clack. Without
- * `incoming` (the last team), just the tape going out.
+ * One team's tape out and the next one in, over `duration` (the swap's 0.9 s). Out: the door's
+ * catch lets go and its spring throws it open (ka-CHUNK, the spring twanging), the cassette pops
+ * up with its reels rattling and is dragged out across the deck. In (unless it was the last team):
+ * the reels whirr as the counter rewinds, the next cassette is dragged in, drops into the well
+ * with a hollow knock and a rattle, and the door clacks shut on it.
  */
 export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p) => {
-  const { ctx } = o
-  hit(o, t, {
-    modes: [
-      { f: 170, d: 0.05, a: 0.8, drop: 0.12 },
-      { f: 420, d: 0.035, a: 0.6 },
-      { f: 1050, d: 0.025, a: 0.5 },
-      { f: 2300, d: 0.012, a: 0.3 },
-    ],
-    noise: { a: 0.8, d: 0.006, lp: 5000, hp: 400 },
-    gain: 0.18,
-    drive: 1.3,
-  })
-  rattle(o, t + 0.05, 0.05, 3)
-  swell(o, t + 0.2, { rise: 0.1, fall: 0.24, gain: 0.035, filter: { type: 'bandpass', f: 2000, f2: 800, sweep: 0.34, q: 1.3 }, pan: -0.35 })
-  if (!p.incoming) return
+  const sr = o.ctx.sampleRate
+  const r = o.rand
   const d = p.duration
-  const whine = ctx.createOscillator()
-  whine.type = 'triangle'
-  whine.frequency.setValueAtTime(520, t + 0.05)
-  whine.frequency.exponentialRampToValueAtTime(1250, t + d * 0.6)
-  whine.frequency.exponentialRampToValueAtTime(900, t + d * 0.95)
-  const vib = ctx.createOscillator()
-  vib.frequency.value = 9
-  const vibDepth = ctx.createGain()
-  vibDepth.gain.value = 18
-  vib.connect(vibDepth).connect(whine.detune)
-  const g = ctx.createGain()
-  g.gain.value = 0
-  g.gain.setValueAtTime(0, t + 0.05)
-  g.gain.linearRampToValueAtTime(0.012, t + 0.2)
-  g.gain.setValueAtTime(0.012, t + d * 0.8)
-  g.gain.linearRampToValueAtTime(0, t + d * 0.97)
-  whine.connect(g).connect(o.dest)
-  for (const n of [whine, vib]) {
-    n.start(t)
-    n.stop(t + d + 0.05)
+  const at = (s: number) => Math.round(s * sr)
+  const x = samples(o, d + 0.3)
+  // Eject.
+  latchTic(x, sr, r, 0, 0.9)
+  const open = msAt(sr, between(r, 14, 20))
+  clack(x, sr, r, open, { level: 1, plastic: between(r, 800, 950), low: between(r, 150, 175), bright: 0.8 })
+  addModes(x, sr, r, [
+    { f: between(r, 1700, 2100), d: 0.28, a: 0.07 },
+    { f: between(r, 3100, 3600), d: 0.2, a: 0.04 },
+  ], open, 0, 0.01)
+  // The cassette popping up, then dragged out.
+  cassetteRattle(x, sr, r, open + msAt(sr, 30), 5, 0.6)
+  addScrape(x, sr, r, { at: at(0.22), dur: 0.3, density: 700, a: 0.08, lp: 6000, hp: 1200, shape: (u) => Math.sin(Math.PI * u) })
+  if (p.incoming) {
+    reelWhirr(o, t + 0.06, d * 0.85)
+    // The next one dragged in and dropped into the well.
+    addScrape(x, sr, r, { at: at(0.42), dur: 0.32, density: 700, a: 0.07, lp: 6000, hp: 1200, shape: (u) => Math.sin(Math.PI * u) })
+    const land = at(d)
+    cassetteKnock(x, sr, r, land, 1)
+    cassetteRattle(x, sr, r, land + msAt(sr, 8), 3, 0.4)
+    // The door shut on it.
+    clack(x, sr, r, land + msAt(sr, between(r, 45, 60)), { level: 0.65, plastic: between(r, 900, 1000), low: between(r, 160, 180), bright: 0.5 })
   }
-  swell(o, t + 0.08, { rise: 0.2, fall: d * 0.6, gain: 0.012, filter: { type: 'highpass', f: 4000 } })
-  swell(o, t + 0.36, { rise: 0.14, fall: 0.22, gain: 0.03, filter: { type: 'bandpass', f: 800, f2: 2000, sweep: 0.34, q: 1.3 }, pan: 0.35 })
-  const land = t + d
-  hit(o, land, {
-    modes: [
-      { f: 160, d: 0.05, a: 0.9, drop: 0.12 },
-      { f: 380, d: 0.035, a: 0.7 },
-      { f: 900, d: 0.025, a: 0.55 },
-      { f: 1900, d: 0.015, a: 0.4 },
-      { f: 3400, d: 0.008, a: 0.2 },
-    ],
-    noise: { a: 0.9, d: 0.007, lp: 6000, hp: 300 },
-    gain: 0.2,
-    drive: 1.4,
-  })
-  rattle(o, land + 0.018, 0.04, 2)
+  playSamples(o, t, x, { gain: 0.2, drive: 1.5, verb: 0.05 })
 }
 
 /** A team's time is up: the transport stops and a small bell rings three times. */
@@ -707,6 +737,9 @@ function gavel(o: Out, t: number, level: number) {
     verb: 0.15,
   })
 }
+
+/** A gavel's knock on its own (the accuser's gavel coming down). */
+export const gavelKnock: Voice = (o, t) => gavel(o, t, 0.75)
 
 /**
  * The opening: a short rise, two knocks of the gavel (order, order) and a warm, open chord to call
