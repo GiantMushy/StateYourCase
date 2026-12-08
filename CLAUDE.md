@@ -21,7 +21,7 @@ npx cap open ios       # open ios/App/App.xcodeproj in Xcode (run on a simulator
 Dev deep links (see `src/dev/fixtures.ts`): `/?screen=DMDisplay`, `/?screen=Voting&groups=4`,
 `/?screen=Scoreboard&round=2`, `/?screen=PlayerMutex&mutex=Anna` (`&nextdm=1`: DM Shuffle's hand-off), `&lang=is`, `&wide=1` (12×'W' player and group names, to test
 text fitting), `&native=1` (the native app's safe-area/keyboard layout; fake insets by setting
-`--safe-area-inset-top` etc. on `<html>`), `&slowmo=5` (screen transitions five times slower). They seed the same
+`--safe-area-inset-top` etc. on `<html>`; `&ios=1` adds iOS's raised menu tab), `&slowmo=5` (screen transitions five times slower). They seed the same
 players/groups/corruptions as the Unity reference captures.
 
 ## Architecture
@@ -131,12 +131,21 @@ Original C# lives in `../Partyament/Assets/Scripts`.
 - **9-slice:** sliced `Img`s render through `SlicedCanvas` — a canvas drawn at device resolution
   with slice boundaries snapped to whole pixels (CSS border-image cracks under scaling/motion).
   It redraws on layout resize; transforms just scale the bitmap.
-- **Wide windows (iPad, landscape):** `Stage` caps the canvas aspect at the reference phone's
-  (390×844), so a wide window gets exactly the phone canvas (979×2118), centred. Screens whose
-  bottom button sits lower than the standard Next (-750) pass a `minHeight` (see `MIN_HEIGHT` in
-  `App.tsx`): on wide windows they get a taller, narrower canvas so that button lands at the
-  standard height (eased in as the window widens, so phones are untouched). The `backdrop`
-  (Background) and `overlay` (Transition, Menu) span the whole window at the phone-shaped scale;
+- **Phones fill their width:** a phone's canvas spans the whole window (the safe area in the
+  native app), so a window wider than the reference phone's 390×844 gets a slightly shorter canvas
+  and slightly bigger UI. The native app's safe area always is (iPhone 16: 393×759, a 1036×2001
+  canvas, 6% bigger than the phone's). It stops at `PHONE_MIN_HEIGHT` (2000), where every screen
+  fits; a squatter one (iPhone SE) is pillarboxed slightly. Layouts near the top or bottom must
+  hold at 2000: Topic Selection closes up its spacing, and the Scoreboard header shrinks clear of
+  the menu's tab (`menuTabBottom`; on iOS the tab is raised out of its way). Check phone layouts
+  with `&native=1` and real insets (`&ios=1` for iPhones).
+- **Wide windows (iPad, landscape):** from aspect 0.65 (`TABLET_MIN_ASPECT`; blended in from 0.6)
+  `Stage` caps the canvas aspect at the reference phone's (390×844), so a wide window gets exactly
+  the phone canvas (979×2118), centred. Screens whose bottom button sits lower than the standard
+  Next (-750) pass a `minHeight` (see `MIN_HEIGHT` in `App.tsx`): on wide windows they get a
+  taller, narrower canvas so that button lands at the standard height (eased in as the window
+  widens; phones ignore it). The `backdrop` (Background) and `overlay` (Transition, Menu) span
+  the whole window at the screens' common scale;
   the Menu is anchored to the window's top-right and opens exactly as far in as on the phone
   (its right edge just off-screen), whatever the window's width.
   PackSelection uses `bleedX` on wide windows: the carousel draws into the side bands, the
@@ -356,6 +365,7 @@ test:e2e` plays three full rounds through the real UI in Chrome (the dev server 
   so neighbours never touch while spinning. Unity had 19 diagrams as PNGs, at uneven line widths, two
   stretched into other countries' boxes.
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),
-  so the canvas is a little shorter than the screen. Android's Back button closes the menu, else
+  so the canvas is a little shorter than the screen, and it fills the safe area's width with the
+  UI a little bigger (see "Phones fill their width"). Android's Back button closes the menu, else
   presses the screen's back arrow; screens without one ignore it, and the title screen leaves the
   app.

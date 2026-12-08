@@ -2,14 +2,21 @@
 // authored in reference units; the stage is sized to the canvas in units and scaled to fit
 // the window, so every px value in the codebase is a Unity canvas unit.
 //
-// Windows wider than the reference phone (iPad, landscape) would give a wider, shorter canvas
-// that spreads anchored UI apart and cuts off the bottom of screens. There the canvas is computed
-// for a phone-shaped slice of the window (so it is exactly the phone's 979×2118) and centred.
-// A screen whose bottom button sits lower than the standard Next asks for a taller, narrower
-// canvas on wide windows (`minHeight`), so the button lands at the standard height with the rest
-// of its layout scaled down around it. The backdrop and overlay layers (background, transition,
-// menu) span the whole window at the phone-shaped scale, so they don't change between screens.
-// Phones at least as tall as the reference (390×844, most modern phones) are untouched.
+// Phones fill the width of the window (the safe area, in the native app). A window wider than the
+// reference phone's 390×844 makes the canvas a little shorter than its 2118 units and the UI a
+// little bigger. The native app's safe area always is, as it leaves out the status bar and home
+// indicator (iPhone 16: 393×759, a 1036×2001 canvas). The canvas stops at `PHONE_MIN_HEIGHT`,
+// where every screen still fits; a squatter safe area (iPhone SE) pillarboxes it slightly.
+//
+// Windows wider still (iPad, landscape) would give a wider, shorter canvas that spreads anchored
+// UI apart and cuts off the bottom of screens. There the canvas is computed for a phone-shaped
+// slice of the window (so it is exactly the phone's 979×2118) and centred; the two regimes blend
+// between the aspects `PHONE_MAX_ASPECT` and `TABLET_MIN_ASPECT`. A screen whose bottom button
+// sits lower than the standard Next asks for a taller, narrower canvas on wide windows
+// (`minHeight`), so the button lands at the standard height with the rest of its layout scaled
+// down around it. The backdrop and overlay layers (background, transition, menu) span the whole
+// window at the screens' common scale, so they don't change between screens.
+// Phones at least as tall as the reference (390×844, the web build on modern phones) are untouched.
 //
 // In the native app (Capacitor) the window runs edge to edge: the canvas is laid out in the safe
 // area (inside the status bar, navigation bar and display cutout) while the backdrop and overlay
@@ -25,8 +32,21 @@ const MATCH = 0.5
 const PHONE_VIEW = { width: 390, height: 844 }
 const PHONE_ASPECT = PHONE_VIEW.width / PHONE_VIEW.height
 const PHONE_SCALE = Math.sqrt((PHONE_VIEW.width * PHONE_VIEW.height) / (REF_W * REF_H))
-/** Canvas size of the reference phone (≈979×2118 units); a pillarboxed canvas is at least this tall. */
+/** Canvas size of the reference phone (≈979×2118 units); a tablet's pillarboxed canvas is at least this tall. */
 export const PHONE_CANVAS = { width: PHONE_VIEW.width / PHONE_SCALE, height: PHONE_VIEW.height / PHONE_SCALE }
+/**
+ * Shortest canvas (units) on a phone, which fills the window's width down to this height. Every
+ * screen fits it with room under its bottom button (Voting's and Metric Selection's, at -840, are
+ * the lowest; Topic Selection closes up its spacing).
+ */
+export const PHONE_MIN_HEIGHT = 2000
+/** Windows up to this aspect are phones; from `TABLET_MIN_ASPECT` on, tablets (phone-shaped canvas). */
+const PHONE_MAX_ASPECT = 0.6
+const TABLET_MIN_ASPECT = 0.65
+const smoothstep = (x: number) => {
+  const t = Math.min(1, Math.max(0, x))
+  return t * t * (3 - 2 * t)
+}
 /** Clearance (units) that layouts which adapt to the screen width keep from its left and right edges. */
 export const EDGE_MARGIN = 60
 
@@ -61,6 +81,8 @@ export interface StageMetrics {
   offsetX: number
   /** Margins between this layer's edges and the safe area, in units: 0 on the canvas itself. */
   safe: Insets
+  /** System bars and display cutout around the safe area, in units (the same on every layer). */
+  insets: Insets
 }
 
 /**
@@ -70,8 +92,11 @@ export interface StageMetrics {
 function measure(area: { width: number; height: number }, minHeight = PHONE_CANVAS.height): StageMetrics {
   const winW = area.width
   const h = area.height
-  const wide = Math.min(1, Math.max(0, (winW / h / PHONE_ASPECT - 1) / 0.25))
-  const capHeight = PHONE_CANVAS.height + Math.max(0, minHeight - PHONE_CANVAS.height) * wide
+  const aspect = winW / h
+  const wide = Math.min(1, Math.max(0, (aspect / PHONE_ASPECT - 1) / 0.25))
+  const tabletCap = PHONE_CANVAS.height + Math.max(0, minHeight - PHONE_CANVAS.height) * wide
+  const tablet = smoothstep((aspect - PHONE_MAX_ASPECT) / (TABLET_MIN_ASPECT - PHONE_MAX_ASPECT))
+  const capHeight = PHONE_MIN_HEIGHT + (tabletCap - PHONE_MIN_HEIGHT) * tablet
   // Widest aspect whose canvas is `capHeight` tall (canvas height = √(REF_W·REF_H / aspect)).
   const maxAspect = (REF_W * REF_H) / (capHeight * capHeight)
   // Whole CSS pixels when pillarboxed, so the clip edge doesn't leave a sliver of off-canvas UI.
@@ -79,7 +104,7 @@ function measure(area: { width: number; height: number }, minHeight = PHONE_CANV
   const logW = Math.log2(w / REF_W)
   const logH = Math.log2(h / REF_H)
   const scale = Math.pow(2, logW + (logH - logW) * MATCH)
-  return { width: w / scale, height: h / scale, scale, viewWidth: winW / scale, offsetX: Math.floor((winW - w) / 2), safe: NO_INSETS }
+  return { width: w / scale, height: h / scale, scale, viewWidth: winW / scale, offsetX: Math.floor((winW - w) / 2), safe: NO_INSETS, insets: NO_INSETS }
 }
 
 /** Where the stage lays out, in CSS px. */
@@ -144,7 +169,7 @@ const scaled = (insets: Insets, scale: number): Insets => ({
   left: insets.left / scale,
 })
 
-const StageContext = createContext<StageMetrics>({ width: REF_W, height: REF_H, scale: 1, viewWidth: REF_W, offsetX: 0, safe: NO_INSETS })
+const StageContext = createContext<StageMetrics>({ width: REF_W, height: REF_H, scale: 1, viewWidth: REF_W, offsetX: 0, safe: NO_INSETS, insets: NO_INSETS })
 export const useStage = () => useContext(StageContext)
 
 /**
@@ -197,8 +222,9 @@ export function Stage({ backdrop, overlay, minHeight, bleedX, children }: {
   const { safe, pan } = vp
   const area = { width: vp.width - safe.left - safe.right, height: vp.height - safe.top - safe.bottom }
   const base = measure(area)
-  const m = minHeight ? measure(area, minHeight) : base
-  const outer = { ...base, safe: scaled(safe, base.scale) }
+  const screen = minHeight ? measure(area, minHeight) : base
+  const m = { ...screen, insets: scaled(safe, screen.scale) }
+  const outer = { ...base, safe: scaled(safe, base.scale), insets: scaled(safe, base.scale) }
   // `zoom` (not transform) so layout happens at device pixels: 9-slice seams and text snap cleanly.
   // A zoomed element's own offsets are zoomed too, so they are in units like its size.
   const layer = { top: -pan / base.scale, width: vp.width / base.scale, height: vp.height / base.scale, zoom: base.scale }

@@ -22,6 +22,23 @@ const CLOSE_DURATION = 0.3
 const SELECTOR_SPEED = 5
 /** Size of the tab's menu icon. */
 const MENU_ICON = 99.9
+/**
+ * The tab: Unity's 3096×1392 at scale 0.3 (ppu 0.3, baked in to avoid scaled 9-slice seams), its
+ * right edge `TAB_X` right of the panel's left edge, and its top `TAB_ABOVE` above the screen's.
+ */
+const TAB_SIZE = { width: 928.93, height: 417.53 }
+const TAB_X = 775.34
+const TAB_ABOVE = 222
+/** How far the closed menu's tab reaches in from the right edge of the safe area (units). */
+export const MENU_TAB_REACH = TAB_SIZE.width - TAB_X
+/**
+ * iOS's top inset reaches well below the status bar icons, so there the tab rises into that gap
+ * by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
+ * `insetTop`: the top inset in units.
+ */
+const tabLift = (insetTop: number) => (isIOS ? Math.min(MENU_ICON, insetTop) : 0)
+/** How far below the safe area's top the tab reaches (units; `insetTop` as for `tabLift`). */
+export const menuTabBottom = (insetTop: number) => TAB_SIZE.height - TAB_ABOVE - tabLift(insetTop)
 
 const FEEDBACK_URL = 'https://giantmushy.github.io/AngryPuffinGamesSite/'
 const PRIVACY_URL =
@@ -177,9 +194,6 @@ export function Menu() {
   const targetX = isOpen ? 500 - PHONE_CANVAS.width / 2 : MENU_WIDTH
   const dismissWidth = Math.max(1500, viewWidth * 2)
   const selectorTarget = language === 'is' ? -61.61 : 81
-  // iOS's top inset reaches well below the status bar icons, so there the tab rises into that gap
-  // by about its icon's height (never above Unity's spot). Android's inset is just the status bar.
-  const tabLift = isIOS ? Math.min(MENU_ICON, safe.top) : 0
   // The rulebook runs from under its row to the bottom of the safe area (`height` is the safe area's
   // height, and the column starts at its top), so its end and raise tab scroll into view there.
   const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - 4 * ROW_HEIGHT)
@@ -249,8 +263,7 @@ export function Menu() {
         <TintButton a={[0, 0, 0, 1]} pos={[-dismissWidth / 2, 0]} size={[dismissWidth, 0]} onClick={() => setMenuOpen(false)} />
       )}
 
-      {/* Unity: size 3096x1392 at scale 0.3, ppu 0.3 — baked into final sizes to avoid scaled 9-slice seams. */}
-      <Rect a={[0, 1, 0, 1]} pivot={[1, 1]} pos={[775.34, 222 - safe.top + tabLift]} size={[928.93, 417.53]} ref={tabRef}>
+      <Rect a={[0, 1, 0, 1]} pivot={[1, 1]} pos={[TAB_X, TAB_ABOVE - safe.top + tabLift(safe.top)]} size={[TAB_SIZE.width, TAB_SIZE.height]} ref={tabRef}>
         <TintButton
           a={STRETCH}
           image={{ sprite: 'Button Background Default', color: '#424242FF', sliced: true, ppu: 1, spritePpu: 180 }}
