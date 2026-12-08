@@ -1,7 +1,9 @@
 // Slide-out side menu (Unity MenuController): tab button in the top-right corner, four
-// accordion dropdowns (New Game confirm, Language, Settings, Rulebook) and two external links.
-// Settings is not in Unity: game-rule toggles (Morfís holds four of them off) and two counts,
-// locked while a game is running. The list scrolls when the screen is too short for it.
+// accordion dropdowns (New Game confirm, Language, Game Setup, Rulebook), the Sound switch and two
+// external links. Game Setup and Sound are not in Unity. Game Setup holds the game-rule toggles
+// (Morfís holds four of them off) and two counts, locked while a game is running; its list scrolls
+// when the screen is too short for it. Sound is a row of its own, never locked: a microphone that
+// gets an X when the sound is off.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { sfx } from '../audio'
 import { COUNT_RANGE, isOn, MORFIS_OFF, useGame, type CountKey, type SettingKey } from '../game/store'
@@ -48,13 +50,13 @@ const PRIVACY_URL =
 type DropdownId = 'newGame' | 'language' | 'settings' | 'rulebook'
 /** Open heights; the rulebook's instead reaches the bottom of the screen, and the settings' as far as there is room (see `Menu`). */
 const HEIGHTS = { newGame: 292.75, language: 371.8 }
-/** The column above the rulebook: the "Menu" title and four rows. */
+/** The column above the rulebook: the "Menu" title and five rows. */
 const TITLE_HEIGHT = 262.48
 const ROW_HEIGHT = 175
+const ROWS = 5
 
-/** Sound, never locked; then Morfís: the four below it are the ones it holds off. */
+/** Morfís first: the four below it are the ones it holds off. */
 const TOGGLES: { key: SettingKey; label: StringKey }[] = [
-  { key: 'sound', label: 'Setting_sound' },
   { key: 'morfis', label: 'Setting_morfis' },
   { key: 'metrics', label: 'Setting_metrics' },
   { key: 'corruptions', label: 'Setting_corruptions' },
@@ -131,6 +133,60 @@ function MenuRow({ label, icon, iconSize = 75, onClick }: {
   )
 }
 
+/**
+ * Sound on/off (not in Unity): a row like the others whose icon is a microphone, crossed out with
+ * an X while the sound is off (the X pops on and shrinks away). Never locked. Turning it off is
+ * silent; turning it on, the switch is heard.
+ */
+function SoundRow() {
+  const t = useT()
+  const on = useGame((s) => s.settings.sound)
+  const setSetting = useGame((s) => s.setSetting)
+  const xRef = useRef<HTMLDivElement>(null)
+  const micRef = useRef<HTMLDivElement>(null)
+  const was = useRef(on)
+  useLayoutEffect(() => {
+    if (was.current === on) return
+    was.current = on
+    // Off: the X pops on (past full size, then settles). On: it swells a touch and shrinks away.
+    const popOn: Keyframe[] = [
+      { transform: 'scale(0.3)', opacity: 0 },
+      { transform: 'scale(1.15)', opacity: 1, offset: 0.6 },
+      { transform: 'scale(1)', opacity: 1 },
+    ]
+    const popOff: Keyframe[] = [
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(1.1)', opacity: 0.9, offset: 0.3 },
+      { transform: 'scale(0.3)', opacity: 0 },
+    ]
+    xRef.current?.animate(on ? popOff : popOn, { duration: on ? 180 : 260, easing: 'ease-out' })
+    micRef.current?.animate([{ opacity: on ? MIC_OFF_ALPHA : 1 }, { opacity: on ? 1 : MIC_OFF_ALPHA }], { duration: 200 })
+  }, [on])
+  const flip = () => {
+    setSetting('sound', !on)
+    if (!on) sfx.toggle(true, 0.12)
+  }
+  return (
+    <TintButton flow size={[717.08, ROW_HEIGHT]} onClick={flip} sound={null}>
+      <Text a={[0, 0, 1, 0]} pos={[0, 50]} size={[0, 100]} fontSize={103.05} auto={[60, 110]} color="#F2F2F2FF" align="Left" margin={[180, 0, 50, 0]}>
+        {t('Menu_sound')}
+      </Text>
+      <Img a={[0, 0, 1, 0]} pos={[0, 1]} size={[-100, 3]} color="#FFFFFFFF" />
+      <Rect pos={[-250, -45]} size={[MIC_ICON, MIC_ICON]}>
+        <div ref={micRef} style={{ position: 'absolute', inset: 0, opacity: on ? 1 : MIC_OFF_ALPHA }}>
+          <Img sprite="mic_icon" />
+        </div>
+        <div ref={xRef} style={{ position: 'absolute', inset: 0, opacity: on ? 0 : 1 }}>
+          <Img sprite="x_mark" />
+        </div>
+      </Rect>
+    </TintButton>
+  )
+}
+/** The microphone's size, and how faint it is behind its X. */
+const MIC_ICON = 95
+const MIC_OFF_ALPHA = 0.55
+
 /** "Raise Dropdown Prefab": underline with a chevron tab that closes the dropdown. */
 function RaiseTab({ height, onClick }: { height: number; onClick: () => void }) {
   return (
@@ -205,7 +261,7 @@ export function Menu() {
   const selectorTarget = language === 'is' ? -61.61 : 81
   // The rulebook runs from under its row to the bottom of the safe area (`height` is the safe area's
   // height, and the column starts at its top), so its end and raise tab scroll into view there.
-  const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - 4 * ROW_HEIGHT)
+  const rulebookHeight = Math.max(0, height - TITLE_HEIGHT - ROWS * ROW_HEIGHT)
   // The settings list takes the same room at most, and scrolls when that's too short for it.
   const settingsHeight = Math.min(SETTINGS_HEIGHT, rulebookHeight)
 
@@ -333,7 +389,7 @@ export function Menu() {
             <RaiseTab height={50} onClick={() => toggle('language')} />
           </DropdownBody>
 
-          <MenuRow label={t('Menu_settings')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
+          <MenuRow label={t('Menu_game_setup')} icon="settings_icon" iconSize={80} onClick={() => toggle('settings')} />
           <DropdownBody height={settingsHeight} open={dropdown === 'settings'}>
             <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
               <div style={{ position: 'relative', height: SETTINGS_HEIGHT }}>
@@ -342,6 +398,8 @@ export function Menu() {
               </div>
             </div>
           </DropdownBody>
+
+          <SoundRow />
 
           <MenuRow label={t('Menu_rulebook')} icon="gavel_icon" iconSize={90} onClick={() => toggle('rulebook')} />
           <DropdownBody height={rulebookHeight} open={dropdown === 'rulebook'} innerInset={0} anchorTop>
@@ -354,7 +412,8 @@ export function Menu() {
             </div>
           </DropdownBody>
 
-          <div style={{ position: 'relative', width: 723.89, flex: 'none', height: 1102.14, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 40 }}>
+          {/* Unity's 1102.14 less the Sound row, so the links stay where they were. */}
+          <div style={{ position: 'relative', width: 723.89, flex: 'none', height: 1102.14 - ROW_HEIGHT, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 40 }}>
             <LinkRow label={t('Menu_feedback')} icon="theater_icon" height={187.67} textHeight={152.58} textPos={-1.29} iconPos={[-91, -32.58]} margin={[327.458, 0, 60, 0]} onClick={() => openUrl(FEEDBACK_URL)} />
             <LinkRow label={t('Menu_data_privacy_page')} height={180.84} textHeight={150} textPos={0} margin={[200, 0, 60, 0]} onClick={() => openUrl(PRIVACY_URL)} />
           </div>
@@ -429,8 +488,7 @@ function SettingsList() {
         {TOGGLES.map(({ key, label }) => {
           const held = settings.morfis && MORFIS_OFF.includes(key)
           const on = isOn(settings, key)
-          // Sound is not a rule of the game: it can be changed at any time.
-          const fixed = key !== 'sound' && (locked || held)
+          const fixed = locked || held
           return (
             <TintButton
               key={key}

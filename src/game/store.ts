@@ -36,7 +36,7 @@ export interface TopicChoice {
   shufflesRemaining: number
 }
 
-/** Menu → Settings. Not in Unity; they persist across games and app launches (local storage). */
+/** Menu → Game Setup (and the Sound row). Not in Unity; they persist across games and app launches (local storage). */
 export interface Settings {
   /** The game's sound effects. Not a rule of the game: never locked, and Morfís leaves it alone. */
   sound: boolean

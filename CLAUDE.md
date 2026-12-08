@@ -151,8 +151,9 @@ strike a millisecond apart), cards on a table, clock ticks, and a warm electric-
   at the first touch, and the jingle is skipped. iOS's audio session is `ambient`
   (`navigator.audioSession`, iOS 17+): the ring/silent switch mutes the game and the player's music
   keeps playing. The context suspends while the app is in the background.
-- **Setting:** Menu → Settings → Sound (on by default, saved with the others, never locked, not
-  held by Morfís). Off, nothing is scheduled at all.
+- **Setting:** the menu's Sound row (its own row under Game Setup, above Rulebook: a microphone
+  that an X pops onto while the sound is off). On by default, saved with the settings, never
+  locked, not held by Morfís. Off, nothing is scheduled at all; turning it on plays the switch.
 - **Cost:** a sound schedules a few nodes, plays a loaded recording, or renders a buffer on the
   main thread (a button's thock ~0.5 ms; the synthesized tape swap, the heaviest, ~3.5 ms on a PC). Keep long textures on the audio thread
   (nodes), as `reelWhirr` does.
@@ -335,7 +336,7 @@ clear before each tap, and checks every part of the game played its sounds (`win
 - Nobody goes below zero (not in Unity): totals are floored at 0 (`playerGameTotal`,
   `commitRoundScores`). On the Scoreboard a penalty that takes a total under zero shows the
   negative total and its "-N" for a moment, then the counter climbs back to 0.
-- Menu settings (not in Unity; all locked from Assign Groups to the final scores): Morfís, Metrics,
+- Menu → Game Setup (not in Unity; all locked from Assign Groups to the final scores): Morfís, Metrics,
   Corruptions, Team Voting, Topic Rotation, DM Shuffle, and counts for the rounds and the timer's
   minutes per team (1-5, default 1; Unity: a fixed 60 s). Morfís (a plain debate-club debate)
   holds Metrics, Corruptions, Team Voting and Topic Rotation off and greys them out; their own
@@ -420,8 +421,9 @@ clear before each tap, and checks every part of the game played its sounds (`win
   circle on the right ring, further apart, and the small ones on the left, closer together, ordered
   so neighbours never touch while spinning. Unity had 19 diagrams as PNGs, at uneven line widths, two
   stretched into other countries' boxes.
-- Sound effects (Unity had none): see "Sound". Menu → Settings gains a Sound row above Morfís. The
-  cassette deck's are CC0 recordings (`public/sfx/CREDITS.md`); the rest are synthesized.
+- Sound effects (Unity had none): see "Sound". The menu gains a Sound row (under Game Setup, above
+  Rulebook). The cassette deck's are CC0 recordings (`public/sfx/CREDITS.md`); the rest are
+  synthesized.
 - Native apps: the status bar (and Android's navigation bar) stays visible (Unity ran fullscreen),
   so the canvas is a little shorter than the screen, and it fills the safe area's width with the
   UI a little bigger (see "Phones fill their width"). Android's Back button closes the menu, else
