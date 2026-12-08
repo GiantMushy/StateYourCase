@@ -127,10 +127,13 @@ strike a millisecond apart), cards on a table, clock ticks, and a warm electric-
   shift a little each play; the 3D buttons rotate three key shapes (`Rotation`, never one three
   times running). The corruption card's flip is the same for every card (the table must not hear
   which card someone got), and so is the DM's corruption stamp.
-- **The deck (DM screen):** chunky and steady (a boombox's keys barely vary: `DECK_VARY`). A key
-  goes "ka-CHUNK" at the press (`CassettButton`), settles into its latch when let go ("tchk") and
-  clunks back up when unlatched; the screen adds the latch, the motor, the tape swap (started with
-  its animations in `setOff`), the last five seconds' ticks and time up.
+- **The deck (DM screen):** an old stereo's piano keys, steady (they barely vary: `DECK_VARY`). A
+  key goes "kshh-CHUNK" at the press (`CassettButton`): a hollow mid-range clunk of the plastic
+  shell (~300 Hz-2 kHz, not a low thud: phone speakers carry it) with a metal edge, then the latch's
+  smaller impact. It settles into its latch when let go and is thrown back up when unlatched. The
+  screen adds the latch, the motor, the tape swap (eject clunk and rattle out; in, a clunk and a
+  "ratatat" as the cassette settles, then the door; started with its animations in `setOff`), the
+  last five seconds' ticks and time up.
 - **The score reveal** plays on a `Bus` that a skip cuts; `runScoreboardAnimation` reports when
   bars grow (`grow`) and when a total climbs back to zero (`climb`).
 - **Starting audio:** the context is created at launch. The native apps allow sound without a
