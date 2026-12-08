@@ -107,6 +107,16 @@ export const PREVIEWS: Record<string, Preview> = {
       { name: 'tapeSwap', params: { incoming: false, duration: 0.9 }, at: 3.3 },
     ],
   },
+  '05c-deck-keys-alone': {
+    title: 'Deck keys on their own, a second apart: three presses, a latch, a key thrown back up, a heavy Stop press',
+    seconds: 6.2,
+    events: [
+      ...seq('deckPress', [0.1, 1.1, 2.1], () => ({})),
+      { name: 'deckLatch', at: 3.1 },
+      { name: 'deckRelease', at: 4.1 },
+      { name: 'deckPress', params: { heavy: true }, at: 5.1 },
+    ],
+  },
   '06-drag-and-drop': {
     title: 'Pick up, drag over three slots (each its own tick), put down; again with a swap; one put back; an auto-filled last slot',
     seconds: 7.5,

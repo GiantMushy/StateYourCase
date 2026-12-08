@@ -186,41 +186,42 @@ export const tab: Voice = (o, t) => {
 // ------------------------------------------------------------------------------------------
 // Cassette deck (DM screen)
 //
-// The classic piano keys of an old stereo: a key going down is a loud, mid-range, hollow plastic
-// "kshh-CHUNK": a short scrape as the key starts to travel, then the clunk as it bottoms out and
-// the mechanism slams home, the whole plastic shell ringing with it (its resonances sit between
-// ~300 Hz and 2 kHz, so it is a clunk rather than a low thud), a metallic edge from the springs and
-// sheet metal, and a second, smaller impact a dozen ms later as the latch catches. Let go, the key
-// settles into its latch; Stop throws the latched keys back up against their stops. The same
-// sound every time near enough (DECK_VARY): a real deck's keys don't vary much.
+// Matched to recordings of real cassette decks (CC0 recordings from Freesound, measured: see the
+// Sound notes in CLAUDE.md). A deck key's "kshh-CHUNK" is not a tone but a crunch: a dense burst of
+// broadband noise (its spectral centre near 5 kHz) colouring the deck's body resonances (~300-400 Hz,
+// ~650-900 Hz, ~1.3 kHz, ~2.4 kHz), and it comes as two impacts ~15 ms apart (the key bottoming out,
+// then the mechanism and latch), often after a short noisy lead-in as the key starts to move. Each
+// falls 30 dB in about 50-65 ms. The same every time near enough (DECK_VARY): a deck's keys don't
+// vary much.
 
 /** ms → samples at `sr`. */
 const msAt = (sr: number, ms: number) => Math.round((ms * sr) / 1000)
 /** How much a deck sound varies from press to press. */
 const DECK_VARY = 0.02
 
-/** The deck's plastic shell ringing when struck (scaled by `level`, pitched by `k`). */
-const shell = (level: number, k = 1): Mode[] => [
-  { f: 150 * k, d: 0.06, a: 0.5 * level, drop: 0.1 },
-  { f: 330 * k, d: 0.07, a: 1 * level },
-  { f: 560 * k, d: 0.055, a: 0.9 * level },
-  { f: 880 * k, d: 0.04, a: 0.7 * level },
-  { f: 1350 * k, d: 0.028, a: 0.8 * level },
-  { f: 2100 * k, d: 0.018, a: 0.6 * level },
-  { f: 2900 * k, d: 0.012, a: 0.4 * level },
-]
-/** The springs and sheet metal inside: a short metallic edge. */
-const tang = (level: number): Mode[] => [
-  { f: 3200, d: 0.08, a: 0.08 * level },
-  { f: 4900, d: 0.06, a: 0.06 * level },
-  { f: 6300, d: 0.04, a: 0.04 * level },
-]
+/**
+ * One impact of a deck's mechanism into `x` at `at`: a burst of bright noise through the body's
+ * resonances. `k` pitches the body (higher: a smaller part), `bright` tilts the noise.
+ */
+function crunch(x: Float32Array, sr: number, r: Rand, at: number, level: number, k = 1, bright = 1) {
+  addModes(x, sr, r, [
+    { f: 330 * k, d: 0.11, a: 0.45 * level },
+    { f: 395 * k, d: 0.1, a: 0.38 * level },
+    { f: 680 * k, d: 0.07, a: 0.32 * level },
+    { f: 890 * k, d: 0.06, a: 0.25 * level },
+    { f: 1310 * k, d: 0.055, a: 0.42 * level },
+    { f: 1700 * k, d: 0.045, a: 0.3 * level },
+    { f: 2400 * k, d: 0.04, a: 0.32 * level },
+  ], at, DECK_VARY)
+  // The strike itself: dense noise, most of it in the upper middle, a little sizzle above.
+  addBurst(x, sr, r, { a: 0.9 * level, d: 0.13, lp: 4500, hp: 900 }, at)
+  addBurst(x, sr, r, { a: 0.22 * level * bright, d: 0.06, lp: 7000, hp: 3000 }, at)
+  addBurst(x, sr, r, { a: 0.5 * level, d: 0.06, lp: 2000, hp: 250 }, at)
+}
 
-/** A clunk into `x` at `at`: the shell, the metal, and a hard broadband strike. */
-function clunk(x: Float32Array, sr: number, r: Rand, at: number, level: number, k = 1) {
-  addModes(x, sr, r, shell(level, k), at, DECK_VARY)
-  addModes(x, sr, r, tang(level), at, DECK_VARY)
-  addBurst(x, sr, r, { a: 1.2 * level, d: 0.008, lp: 7000, hp: 250 }, at)
+/** The noisy lead-in of a key starting to move (friction of the lever and slider). */
+function leadIn(x: Float32Array, sr: number, r: Rand, at: number, ms: number, level: number) {
+  addScrape(x, sr, r, { at, dur: ms / 1000, density: 2200, a: 0.25 * level, lp: 9000, hp: 1200, shape: (u) => 0.4 + 0.6 * u })
 }
 
 /** A key pushed all the way down: "kshh-CHUNK". Stop (`heavy`), the biggest key, is a little bigger. */
@@ -228,37 +229,28 @@ export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
   const sr = o.ctx.sampleRate
   const r = o.rand
   const x = samples(o, 0.3)
-  // The key top giving way and starting to travel: a click and a short scrape.
-  addModes(x, sr, r, [
-    { f: 2400, d: 0.008, a: 0.35 },
-    { f: 1100, d: 0.012, a: 0.25 },
-  ], 0, DECK_VARY)
-  addBurst(x, sr, r, { a: 0.35, d: 0.003, lp: 7000, hp: 1500 })
-  addScrape(x, sr, r, { at: msAt(sr, 3), dur: 0.022, density: 1100, a: 0.09, lp: 6000, hp: 1500, shape: (u) => 0.5 + 0.5 * u })
-  // The clunk as it bottoms out and the mechanism slams home…
-  const at = msAt(sr, 28)
   const big = p.heavy ? 1.15 : 1
-  clunk(x, sr, r, at, big, p.heavy ? 0.94 : 1)
-  // …and the latch catching just after it.
-  clunk(x, sr, r, at + msAt(sr, 12), 0.45 * big, 1.25)
-  playSamples(o, t, x, { gain: 0.22, drive: 1.8, verb: 0.05 })
+  leadIn(x, sr, r, 0, 22, 1)
+  crunch(x, sr, r, msAt(sr, 22), 0.75 * big, p.heavy ? 0.94 : 1)
+  crunch(x, sr, r, msAt(sr, 37), 1 * big, p.heavy ? 0.9 : 0.97)
+  playSamples(o, t, x, { gain: 0.26, drive: 1.6, verb: 0.04 })
 }
 
-/** Let go, a key settles into its latch (Play, Pause, Stop): a small, tight clack. */
+/** Let go, a key settles into its latch (Play, Pause, Stop): one small, tight crunch. */
 export const deckLatch: Voice = (o, t) => {
   const sr = o.ctx.sampleRate
-  const x = samples(o, 0.08)
-  clunk(x, sr, o.rand, 0, 0.3, 1.6)
-  playSamples(o, t, x, { gain: 0.2, drive: 1.5 })
+  const x = samples(o, 0.1)
+  crunch(x, sr, o.rand, 0, 0.35, 1.35, 1.2)
+  playSamples(o, t, x, { gain: 0.22, drive: 1.4 })
 }
 
-/** A latched key let out: the latch lets go ("tk") and the key is thrown up against its stop ("CLACK"). */
+/** A latched key let out: the latch lets go, and the key is thrown up against its stop. */
 export const deckRelease: Voice = (o, t) => {
   const sr = o.ctx.sampleRate
   const x = samples(o, 0.25)
-  clunk(x, sr, o.rand, 0, 0.25, 1.7)
-  clunk(x, sr, o.rand, msAt(sr, 9), 0.8, 1.3)
-  playSamples(o, t, x, { gain: 0.2, drive: 1.8, verb: 0.04 })
+  crunch(x, sr, o.rand, 0, 0.3, 1.4, 1.2)
+  crunch(x, sr, o.rand, msAt(sr, 10), 0.85, 1.15, 1.1)
+  playSamples(o, t, x, { gain: 0.24, drive: 1.6, verb: 0.04 })
 }
 
 /** The transport running up (`on`) or winding down: a quiet little motor's whirr. */
@@ -267,20 +259,14 @@ export const motor: Voice<{ on: boolean }> = (o, t, p) => {
   swell(o, t, { rise: 0.06, fall: 0.28, gain: 0.012, filter: { type: 'bandpass', f: p.on ? 300 : 650, f2: p.on ? 650 : 250, sweep: 0.3, q: 3 } })
 }
 
-/** A cassette's shell striking something: a light, hollow plastic tock (`k` pitches it). */
+/** A cassette's shell or a loose part striking something: a small, bright crunch (`k` pitches it). */
 function tock(x: Float32Array, sr: number, r: Rand, at: number, level: number, k = 1) {
-  addModes(x, sr, r, [
-    { f: 560 * k, d: 0.03, a: 0.7 * level },
-    { f: 1300 * k, d: 0.02, a: 0.55 * level },
-    { f: 2500 * k, d: 0.012, a: 0.4 * level },
-    { f: 4100 * k, d: 0.006, a: 0.2 * level },
-  ], at, 0.06)
-  addBurst(x, sr, r, { a: 0.7 * level, d: 0.003, lp: 8000, hp: 400 }, at)
+  crunch(x, sr, r, at, 0.5 * level, 1.6 * k, 1.3)
 }
 
 /**
  * The "ratatat" of a cassette settling: it bounces in its holder and the reels rattle inside it,
- * a run of quick plastic tocks coming faster and softer, like a dropped thing coming to rest.
+ * a run of quick small crunches coming faster and softer, like a dropped thing coming to rest.
  */
 function ratatat(x: Float32Array, sr: number, r: Rand, at: number, level: number, hits = 7) {
   let gap = 32
@@ -330,40 +316,37 @@ function reelWhirr(o: Out, t: number, d: number) {
 }
 
 /**
- * One team's tape out and the next one in, over `duration` (the swap's 0.9 s). Out: the eject
- * button's clunk throws the door open, the cassette pops up and rattles ("ratatat"), and is dragged
- * out across the deck. In (unless it was the last team): the reels whirr as the counter rewinds,
- * the next cassette is dragged in, clunks down into the well and rattles as it settles (a longer
- * ratatat), and the door clunks shut on it.
+ * One team's tape out and the next one in, over `duration` (the swap's 0.9 s), after recordings of
+ * a real deck. Out: the eject throws the door open (a sharp, bright crunch over the spring's low
+ * thump) and the cassette pops up rattling, then is dragged out (friction, ticking). In (unless it
+ * was the last team): the reels whirr as the counter rewinds, the next cassette is dragged in, meets
+ * the holder, clunks down into the well and rattles as it settles (the ratatat), and the door clunks
+ * shut on it.
  */
 export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p) => {
   const sr = o.ctx.sampleRate
   const r = o.rand
   const d = p.duration
   const at = (s: number) => Math.round(s * sr)
-  const x = samples(o, d + 0.35)
-  // Eject: a big clunk, the door's spring twanging, the cassette popping up and rattling.
-  clunk(x, sr, r, 0, 1.1, 0.9)
-  addModes(x, sr, r, [
-    { f: 1900, d: 0.25, a: 0.05 },
-    { f: 3300, d: 0.18, a: 0.03 },
-  ], msAt(sr, 4), DECK_VARY, 0.01)
-  ratatat(x, sr, r, msAt(sr, 40), 0.9, 6)
-  // Dragged out.
-  addScrape(x, sr, r, { at: at(0.24), dur: 0.28, density: 700, a: 0.08, lp: 6000, hp: 1200, shape: (u) => Math.sin(Math.PI * u) })
+  const x = samples(o, d + 0.4)
+  const drag = (from: number, dur: number) =>
+    addScrape(x, sr, r, { at: at(from), dur, density: 260, a: 0.18, lp: 9000, hp: 1500, shape: (u) => Math.sin(Math.PI * u) })
+  // Eject.
+  addModes(x, sr, r, [{ f: 95, d: 0.12, a: 0.9, drop: 0.3 }, { f: 190, d: 0.08, a: 0.5 }], 0, DECK_VARY)
+  crunch(x, sr, r, 0, 1, 1.25, 1.3)
+  ratatat(x, sr, r, msAt(sr, 55), 0.9, 6)
+  drag(0.24, 0.28)
   if (p.incoming) {
     reelWhirr(o, t + 0.06, d * 0.85)
-    // The next one dragged in…
-    addScrape(x, sr, r, { at: at(0.42), dur: 0.3, density: 700, a: 0.07, lp: 6000, hp: 1200, shape: (u) => Math.sin(Math.PI * u) })
-    // …clunked down into the well, rattling as it settles…
+    drag(0.42, 0.26)
+    // Meets the holder, clunks down into the well, rattles as it settles, and the door shuts on it.
+    tock(x, sr, r, at(d - 0.2), 0.9)
     const land = at(d)
-    clunk(x, sr, r, land, 0.75, 1.15)
-    tock(x, sr, r, land, 1)
-    ratatat(x, sr, r, land + msAt(sr, 24), 1, 8)
-    // …and the door shut on it.
-    clunk(x, sr, r, land + msAt(sr, 190), 0.6, 1.05)
+    crunch(x, sr, r, land, 1, 1.05)
+    ratatat(x, sr, r, land + msAt(sr, 28), 1, 8)
+    crunch(x, sr, r, land + msAt(sr, 200), 0.75, 0.95)
   }
-  playSamples(o, t, x, { gain: 0.2, drive: 1.6, verb: 0.05 })
+  playSamples(o, t, x, { gain: 0.24, drive: 1.6, verb: 0.05 })
 }
 
 /** A team's time is up: the transport stops and a small bell rings three times. */

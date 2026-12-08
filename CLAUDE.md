@@ -127,13 +127,17 @@ strike a millisecond apart), cards on a table, clock ticks, and a warm electric-
   shift a little each play; the 3D buttons rotate three key shapes (`Rotation`, never one three
   times running). The corruption card's flip is the same for every card (the table must not hear
   which card someone got), and so is the DM's corruption stamp.
-- **The deck (DM screen):** an old stereo's piano keys, steady (they barely vary: `DECK_VARY`). A
-  key goes "kshh-CHUNK" at the press (`CassettButton`): a hollow mid-range clunk of the plastic
-  shell (~300 Hz-2 kHz, not a low thud: phone speakers carry it) with a metal edge, then the latch's
-  smaller impact. It settles into its latch when let go and is thrown back up when unlatched. The
-  screen adds the latch, the motor, the tape swap (eject clunk and rattle out; in, a clunk and a
-  "ratatat" as the cassette settles, then the door; started with its animations in `setOff`), the
-  last five seconds' ticks and time up.
+- **The deck (DM screen):** matched to recordings of real decks (CC0 on Freesound: cassette
+  player buttons 680832, AIWA stereo 510085, Tascam 424 insert/eject 504514; measured, not shipped).
+  A key is a crunch, not a tone: broadband noise (spectral centre ~5 kHz; energy ~50% at 250 Hz-1
+  kHz, ~30% at 1-4 kHz, ~12% above) through the body's resonances (~330/395/680/890 Hz, 1.3/1.7/2.4
+  kHz), falling 30 dB in 50-65 ms, as two impacts ~15 ms apart after a short noisy lead-in
+  (`crunch`, `leadIn`). Steady: a deck's keys barely vary (`DECK_VARY`). A key goes "kshh-CHUNK" at
+  the press (`CassettButton`), settles into its latch when let go and is thrown back up when
+  unlatched. The screen adds the latch, the motor, the tape swap (eject: a bright crunch over the
+  spring's low thump, the cassette rattling; in: dragged in, a clunk and a "ratatat" as it settles,
+  the door; started with its animations in `setOff`), the last five seconds' ticks and time up.
+  To compare against the recordings, measure the same way (centre, bands, decay to -30 dB).
 - **The score reveal** plays on a `Bus` that a skip cuts; `runScoreboardAnimation` reports when
   bars grow (`grow`) and when a total climbs back to zero (`climb`).
 - **Starting audio:** the context is created at launch. The native apps allow sound without a
