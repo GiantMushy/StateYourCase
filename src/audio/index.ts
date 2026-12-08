@@ -150,6 +150,6 @@ export interface ButtonSound {
 }
 
 /** The chunky 3D buttons: a deep thock pressed down, a crisp tock let go. */
-export const BUBBLE: ButtonSound = { press: sfx.press, click: sfx.release, denied: sfx.denied }
+export const BUTTON: ButtonSound = { press: sfx.press, click: sfx.release, denied: sfx.denied }
 /** Flat buttons: a tick on the click. */
 export const TICK: ButtonSound = { click: sfx.tick }

@@ -2,7 +2,7 @@
 // float index driven directly while dragging and by a damped spring after release; the
 // screen background lerps between neighbouring pack colours.
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { BUBBLE, sfx } from '../audio'
+import { BUTTON, sfx } from '../audio'
 import { useGame } from '../game/store'
 import { fadeTint, paintTint } from '../shell/tint'
 import type { Pack } from '../game/types'
@@ -364,7 +364,7 @@ const PackCardBody = memo(function PackCardBody({ index, owned, front, onSelect 
         text={{ fontSize: 150, auto: [60, 150], align: 'Left', margin: [45.071, 0, 141.973, 0] }}
         disabled={!owned || !front}
         // Only the front card answers: a swipe starting on a neighbour's button stays quiet.
-        sound={front ? BUBBLE : null}
+        sound={front ? BUTTON : null}
         onClick={() => onSelect(index)}
         overlay={!owned && <Img pos={[330, 9.25]} size={[100, 100]} sprite="Lock" />}
       />

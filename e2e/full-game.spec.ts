@@ -1,5 +1,6 @@
 // Plays a complete 3-round local game through the real UI (taps, holds, buttons) and checks
 // the flow end to end. Run with `npm run test:e2e`.
+import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 interface StoreState {
@@ -133,8 +134,11 @@ test('three full rounds of a local game', async ({ page }) => {
   await waitScreen(page, 'PackSelection')
   expect(errors).toEqual([])
 
-  // Each part of the game made its sounds (the dev build logs every sound played: src/audio).
-  const played = new Set(await page.evaluate(() => (window as unknown as { __sfxLog: { name: string }[] }).__sfxLog.map((e) => e.name)))
+  // Each part of the game made its sounds (the dev build logs every sound played: src/audio). The
+  // log is kept for `node scripts/sfx-preview.mjs --log`, which renders the game's soundtrack.
+  const log = await page.evaluate(() => (window as unknown as { __sfxLog: { name: string }[] }).__sfxLog)
+  writeFileSync('test-results/sfx-log.json', JSON.stringify(log))
+  const played = new Set(log.map((e) => e.name))
   const expected = ['keyDown', 'keyUp', 'nameAdd', 'drop', 'cardFlip', 'deckPress', 'deckLatch', 'deckRelease', 'motor', 'tapeSwap']
   expected.push('callout', 'impact', 'grow', 'skip', 'winners', 'nextRound', 'newGame')
   expect(expected.filter((name) => !played.has(name))).toEqual([])
