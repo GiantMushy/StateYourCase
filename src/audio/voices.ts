@@ -3,6 +3,7 @@
 // few warm musical moments (the jingle, the winners). Every hit varies a little from play to play
 // through the seeded `o.rand`; anything a voice needs to know about the moment comes in its params,
 // and the choosing of those lives in variation.ts / index.ts.
+import { INSERT_HIT } from './samples'
 import {
   addBurst,
   addModes,
@@ -14,7 +15,9 @@ import {
   keys,
   midiHz,
   noise,
+  playBuffer,
   playSamples,
+  recording,
   samples,
   swell,
   tone,
@@ -186,7 +189,9 @@ export const tab: Voice = (o, t) => {
 // ------------------------------------------------------------------------------------------
 // Cassette deck (DM screen)
 //
-// Matched to recordings of real cassette decks (CC0 recordings from Freesound, measured: see the
+// These play recordings of real decks (CC0, samples.ts): a cassette player's keys and a Tascam's
+// tape insert and eject. The synthesized versions below stand in until the recordings have loaded
+// (or if they can't be). They were matched to the same recordings (CC0 recordings from Freesound, measured: see the
 // Sound notes in CLAUDE.md). A deck key's "kshh-CHUNK" is not a tone but a crunch: a dense burst of
 // broadband noise (its spectral centre near 5 kHz) colouring the deck's body resonances (~300-400 Hz,
 // ~650-900 Hz, ~1.3 kHz, ~2.4 kHz), and it comes as two impacts ~15 ms apart (the key bottoming out,
@@ -224,8 +229,18 @@ function leadIn(x: Float32Array, sr: number, r: Rand, at: number, ms: number, le
   addScrape(x, sr, r, { at, dur: ms / 1000, density: 2200, a: 0.25 * level, lp: 9000, hp: 1200, shape: (u) => 0.4 + 0.6 * u })
 }
 
+/** The cassette player's three Play/Pause presses, taking turns at random. */
+const PRESSES = ['deck/press-1', 'deck/press-2', 'deck/press-3'] as const
+/** Recordings' levels against the synthesized sounds around them. */
+const PRESS_GAIN = 0.55
+const RELEASE_GAIN = 0.42
+const EJECT_GAIN = 0.5
+const INSERT_GAIN = 0.5
+
 /** A key pushed all the way down: "kshh-CHUNK". Stop (`heavy`), the biggest key, is a little bigger. */
 export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
+  const real = recording(o, p.heavy ? 'deck/press-heavy' : PRESSES[Math.floor(o.rand() * PRESSES.length)])
+  if (real) return void playBuffer(o, t, real, { gain: PRESS_GAIN, rate: 1 + (o.rand() - 0.5) * 0.02, verb: 0.03 })
   const sr = o.ctx.sampleRate
   const r = o.rand
   const x = samples(o, 0.3)
@@ -236,8 +251,12 @@ export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
   playSamples(o, t, x, { gain: 0.26, drive: 1.6, verb: 0.04 })
 }
 
-/** Let go, a key settles into its latch (Play, Pause, Stop): one small, tight crunch. */
+/**
+ * Let go, a key settles into its latch (Play, Pause, Stop): one small, tight crunch. A real deck's
+ * latch is part of its press: with the recordings loaded, this stays silent.
+ */
 export const deckLatch: Voice = (o, t) => {
+  if (recording(o, 'deck/press-1')) return
   const sr = o.ctx.sampleRate
   const x = samples(o, 0.1)
   crunch(x, sr, o.rand, 0, 0.35, 1.35, 1.2)
@@ -246,6 +265,8 @@ export const deckLatch: Voice = (o, t) => {
 
 /** A latched key let out: the latch lets go, and the key is thrown up against its stop. */
 export const deckRelease: Voice = (o, t) => {
+  const real = recording(o, 'deck/release')
+  if (real) return void playBuffer(o, t, real, { gain: RELEASE_GAIN, rate: 1 + (o.rand() - 0.5) * 0.02, verb: 0.03 })
   const sr = o.ctx.sampleRate
   const x = samples(o, 0.25)
   crunch(x, sr, o.rand, 0, 0.3, 1.4, 1.2)
@@ -324,6 +345,9 @@ function reelWhirr(o: Out, t: number, d: number) {
  * shut on it.
  */
 export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p) => {
+  const eject = recording(o, 'deck/eject')
+  const insert = recording(o, 'deck/insert')
+  if (eject && insert) return realTapeSwap(o, t, p, eject, insert)
   const sr = o.ctx.sampleRate
   const r = o.rand
   const d = p.duration
@@ -347,6 +371,23 @@ export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p
     crunch(x, sr, r, land + msAt(sr, 200), 0.75, 0.95)
   }
   playSamples(o, t, x, { gain: 0.24, drive: 1.6, verb: 0.05 })
+}
+
+/**
+ * The tape swap from the recordings: the Tascam's eject as the tape pops out, a soft drag as it is
+ * pulled away, the reels whirring as the counter rewinds, and the Tascam's insert (slid in, caught,
+ * clunked home, rattling as it settles) timed so its clunk lands as the tape drops into the well.
+ */
+function realTapeSwap(o: Out, t: number, p: { incoming: boolean; duration: number }, eject: AudioBuffer, insert: AudioBuffer) {
+  const sr = o.ctx.sampleRate
+  const r = o.rand
+  playBuffer(o, t, eject, { gain: EJECT_GAIN, verb: 0.03 })
+  const x = samples(o, 0.6)
+  addScrape(x, sr, r, { at: Math.round(0.24 * sr), dur: 0.28, density: 260, a: 0.18, lp: 9000, hp: 1500, shape: (u) => Math.sin(Math.PI * u) })
+  playSamples(o, t, x, { gain: 0.12 })
+  if (!p.incoming) return
+  reelWhirr(o, t + 0.06, p.duration * 0.85)
+  playBuffer(o, t + p.duration - INSERT_HIT, insert, { gain: INSERT_GAIN, verb: 0.03 })
 }
 
 /** A team's time is up: the transport stops and a small bell rings three times. */

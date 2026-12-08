@@ -1,8 +1,9 @@
-// Building blocks for the game's sounds (not in Unity, which had none): every sound is synthesized
-// with the Web Audio API from oscillators, noise and filters, so there are no sound files, and each
-// play can vary. A sound is a `Voice`: a function that schedules nodes on any BaseAudioContext,
-// live (engine.ts) or offline (render.ts, for previews), from a seeded random source, so a logged
-// play can be rendered again exactly.
+// Building blocks for the game's sounds (not in Unity, which had none): almost every sound is
+// synthesized with the Web Audio API from oscillators, noise and filters (only the cassette deck
+// plays recordings: samples.ts), and each play can vary. A sound is a `Voice`: a function that
+// schedules nodes on any BaseAudioContext, live (engine.ts) or offline (render.ts, for previews),
+// from a seeded random source, so a logged play can be rendered again exactly.
+import type { SampleName, Samples } from './samples'
 
 /** Where a voice plays. */
 export interface Out {
@@ -14,6 +15,8 @@ export interface Out {
   /** Two seconds of white noise, shared. */
   noise: AudioBuffer
   rand: Rand
+  /** The recordings loaded so far (samples.ts); a voice without its recording synthesizes. */
+  samples?: Samples
 }
 
 /** Schedules a sound starting at `t` (context seconds). */
@@ -451,4 +454,20 @@ export function keys(o: Out, t: number, s: Tail & { f: number; d: number; gain: 
   }
   if (s.f * 7 < ctx.sampleRate / 2.4) tone(o, t, { f: s.f * 7, d: 0.05, gain: s.gain * 0.12, pan: s.pan, verb: s.verb, dest: s.dest })
   return end
+}
+
+/** A loaded recording, or undefined (not loaded yet, or failed): the voice then synthesizes. */
+export const recording = (o: Out, name: SampleName) => o.samples?.get(name)
+
+/** Plays a recording at `t`, at `gain`, sped up or slowed by `rate` (1: as recorded). */
+export function playBuffer(o: Out, t: number, buf: AudioBuffer, s: Tail & { gain: number; rate?: number }) {
+  const src = o.ctx.createBufferSource()
+  src.buffer = buf
+  src.playbackRate.value = s.rate ?? 1
+  const g = o.ctx.createGain()
+  g.gain.value = s.gain
+  src.connect(g)
+  connectTail(o, g, s)
+  src.start(Math.max(t, 0))
+  return t + buf.duration / (s.rate ?? 1)
 }

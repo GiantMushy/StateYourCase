@@ -11,6 +11,7 @@
 //
 // iOS: the audio session is "ambient" (navigator.audioSession, iOS 17+), so the ring/silent
 // switch mutes the game and the player's own music keeps playing under it.
+import { loadSamples, type Samples } from './samples'
 import { mulberry32, makeImpulse, makeNoise, type Out, type Voice } from './synth'
 
 /** Overall level of the game's sounds. */
@@ -27,6 +28,8 @@ interface Chain {
   input: GainNode
   verb: GainNode
   noise: AudioBuffer
+  /** The recordings, once loaded. */
+  samples?: Samples
 }
 
 let chain: Chain | null = null
@@ -68,7 +71,9 @@ function create(): Chain | null {
     const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession
     if (session) session.type = 'ambient'
     const ctx = new AudioCtor({ latencyHint: 'interactive' })
-    chain = { ctx, ...buildChain(ctx) }
+    const c: Chain = { ctx, ...buildChain(ctx) }
+    chain = c
+    void loadSamples(ctx).then((samples) => (c.samples = samples))
     // The native web views allow sound without a gesture, but a context can still start suspended.
     if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     ctx.addEventListener('statechange', listenForGestures)
@@ -176,7 +181,7 @@ export function play<P>(name: string, voice: Voice<P>, params: P, opts: { delay?
   if (!c || !ready(c)) return
   const seed = (Math.random() * 2 ** 32) >>> 0
   const delay = opts.delay ?? 0
-  const out: Out = { ctx: c.ctx, dest: opts.bus?.node ?? c.input, verb: c.verb, noise: c.noise, rand: mulberry32(seed) }
+  const out: Out = { ctx: c.ctx, dest: opts.bus?.node ?? c.input, verb: c.verb, noise: c.noise, rand: mulberry32(seed), samples: c.samples }
   try {
     voice(out, c.ctx.currentTime + LEAD + delay, params)
   } catch {

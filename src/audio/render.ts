@@ -1,6 +1,7 @@
 // Offline rendering, for previews (dev only; see scripts/sfx-preview.mjs): the same voices and
 // master chain as the game, rendered into a buffer and written out as a WAV file.
 import { buildChain } from './engine'
+import { loadSamples } from './samples'
 import { mulberry32, type Out, type Voice } from './synth'
 import * as voices from './voices'
 
@@ -18,10 +19,11 @@ export interface RenderEvent {
 export async function render(events: RenderEvent[], seconds: number, sampleRate = 44100): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate)
   const chain = buildChain(ctx)
+  const samples = await loadSamples(ctx)
   events.forEach((e, i) => {
     const voice = VOICES[e.name] as Voice<unknown> | undefined
     if (!voice) throw new Error(`No sound called ${e.name}`)
-    const out: Out = { ctx, dest: chain.input, verb: chain.verb, noise: chain.noise, rand: mulberry32(e.seed ?? 1000 + i * 7919) }
+    const out: Out = { ctx, dest: chain.input, verb: chain.verb, noise: chain.noise, rand: mulberry32(e.seed ?? 1000 + i * 7919), samples }
     voice(out, e.at, e.params ?? {})
   })
   return ctx.startRendering()
