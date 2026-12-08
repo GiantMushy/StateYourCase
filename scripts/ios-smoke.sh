@@ -180,7 +180,10 @@ run_one() {
   fi
   local failed=
   [ -s "$DIR/clips-failed.txt" ] && failed=", clips that didn't stop: $(tr '\n' ' ' <"$DIR/clips-failed.txt")"
-  echo "$NAME: $shots screenshots, $clips clips$failed$([ -n "$done" ] || echo ', TIMED OUT')"
+  # The deck's recordings: "sfx status 0 recordings 7/7" (fewer: the deck plays its synthesized stand-ins).
+  local sfx
+  sfx=$(grep -o '\[tour\] sfx .*' "$LOG" | head -1 | tr -d '\r' | sed 's/\[tour\] //')
+  echo "$NAME: $shots screenshots, $clips clips, ${sfx:-sfx not checked}$failed$([ -n "$done" ] || echo ', TIMED OUT')"
 }
 export -f run_one stop_rec
 export OUT APP BUNDLE TIMEOUT
