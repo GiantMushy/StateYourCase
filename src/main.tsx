@@ -19,6 +19,10 @@ if (import.meta.env.DEV) {
   applyDevFixture()
   // Exposed for the Playwright e2e test.
   ;(window as unknown as { __game: typeof useGame }).__game = useGame
+  // Offline sound rendering for scripts/sfx-preview.mjs.
+  void Promise.all([import('./audio/render'), import('./audio/previews')]).then(([render, previews]) => {
+    ;(window as unknown as { __sfx: unknown }).__sfx = { ...render, ...previews }
+  })
 }
 
 createRoot(document.getElementById('root')!).render(
