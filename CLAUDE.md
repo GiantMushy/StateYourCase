@@ -114,8 +114,8 @@ Later siblings draw on top.
 Unity had no audio; every sound is synthesized with the Web Audio API (no sound files). The
 palette is tactile, not cartoonish (an adult party game): knocks, clicks and clacks modelled on
 real plastic, wood and metal (`hit`: modal synthesis, decaying resonances plus contact noise,
-rendered into a short buffer; `addModes`/`addBurst`/`addScrape`/`metalModes` for mechanisms whose
-parts strike a millisecond apart), cards on a table, clock ticks, and a warm electric-piano chord
+rendered into a short buffer; `addModes`/`addBurst`/`addScrape` for mechanisms whose parts
+strike a millisecond apart), cards on a table, clock ticks, and a warm electric-piano chord
 (`keys`) for the few musical moments (the jingle, the winners, the title cards).
 
 - **Calling sounds:** `sfx.*` from `src/audio` in event handlers and at animation start points,
@@ -127,9 +127,10 @@ parts strike a millisecond apart), cards on a table, clock ticks, and a warm ele
   shift a little each play; the 3D buttons rotate three key shapes (`Rotation`, never one three
   times running). The corruption card's flip is the same for every card (the table must not hear
   which card someone got), and so is the DM's corruption stamp.
-- **The deck (DM screen):** keys clack down at the press (`CassettButton`), catch their latch when
-  let go and click back up when unlatched; the screen adds the latch, the motor, the tape swap
-  (started with its animations in `setOff`), the last five seconds' ticks and time up.
+- **The deck (DM screen):** chunky and steady (a boombox's keys barely vary: `DECK_VARY`). A key
+  goes "ka-CHUNK" at the press (`CassettButton`), settles into its latch when let go ("tchk") and
+  clunks back up when unlatched; the screen adds the latch, the motor, the tape swap (started with
+  its animations in `setOff`), the last five seconds' ticks and time up.
 - **The score reveal** plays on a `Bus` that a skip cuts; `runScoreboardAnimation` reports when
   bars grow (`grow`) and when a total climbs back to zero (`climb`).
 - **Starting audio:** the context is created at launch. The native apps allow sound without a

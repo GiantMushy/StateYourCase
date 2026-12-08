@@ -12,7 +12,6 @@ import {
   detune,
   hit,
   keys,
-  metalModes,
   midiHz,
   noise,
   playSamples,
@@ -187,111 +186,91 @@ export const tab: Voice = (o, t) => {
 // ------------------------------------------------------------------------------------------
 // Cassette deck (DM screen)
 //
-// A piano-key deck: pushing a key drags its lever along the chassis (a gritty scrape), it bottoms
-// out on the latch with a sharp clack (plastic key, sheet metal, the chassis; the parts bounce a
-// couple of times within a few ms), the head plate and pinch roller are shoved forward (a duller
-// chunk) and the return spring rings for a moment. Let go, the key rises a hair and catches its
-// latch (a small tic). Stop lets every latched key out: they spring up against their stops.
+// A boombox's piano keys are chunky: pushing one, the key top gives way with a firm plastic clack
+// ("ka-"), then the whole mechanism slams home (head plate, pinch roller, the key bottoming out:
+// "-CHUNK", heavy and low, with a smaller bounce after it). Let go, the key settles into its latch
+// (a short "tchk"). Stop lets every latched key out: each is thrown up against its stop (a clunk).
+// The same sound every time, near enough: a real deck doesn't vary much, and these are its keys.
 
 /** ms → samples at `sr`. */
 const msAt = (sr: number, ms: number) => Math.round((ms * sr) / 1000)
+/** How much a deck sound varies from press to press. */
+const DECK_VARY = 0.02
+
+/** The firm plastic clack of a key top giving way (or a latch letting go), into `x` at `at`. */
+function ka(x: Float32Array, sr: number, r: Rand, at: number, level: number, k = 1) {
+  addModes(x, sr, r, [
+    { f: 780 * k, d: 0.025, a: 0.55 * level },
+    { f: 1720 * k, d: 0.015, a: 0.35 * level },
+    { f: 3100 * k, d: 0.008, a: 0.18 * level },
+    { f: 260 * k, d: 0.03, a: 0.4 * level },
+  ], at, DECK_VARY)
+  addBurst(x, sr, r, { a: 0.6 * level, d: 0.004, lp: 6000, hp: 300 }, at)
+}
 
 /**
- * A chattering impact into `x` at sample `at`: a plastic part (`plastic`: its lowest resonance)
- * slamming onto sheet metal (`bright`: how much of it) on a chassis (`low`), bouncing twice.
+ * A mechanism slamming home into `x` at `at`: a heavy, low knock with its pitch sinking, a dull
+ * rattle of the metal frame, and a smaller bounce a few ms later. `k` tunes it (lower: bigger).
  */
-function clack(x: Float32Array, sr: number, r: Rand, at: number, c: { level: number; plastic: number; low: number; bright?: number }) {
-  const metal = metalModes(r, 7, 1800, 9000, [0.008, 0.04], 0.32 * (c.bright ?? 1))
-  const bounces: [number, number][] = [
-    [0, 1],
-    [between(r, 1.2, 2.2), between(r, 0.45, 0.65)],
-    [between(r, 3.5, 6), between(r, 0.2, 0.35)],
-  ]
-  for (const [delay, k] of bounces) {
-    const a = at + msAt(sr, delay)
-    const lv = c.level * k
-    addModes(x, sr, r, [
-      { f: c.plastic, d: 0.022, a: 0.7 * lv },
-      { f: c.plastic * 2.21, d: 0.014, a: 0.45 * lv },
-      { f: c.plastic * 3.63, d: 0.008, a: 0.25 * lv },
-    ], a, 0.08)
-    addModes(x, sr, r, metal.map((m) => ({ ...m, a: m.a * lv })), a, 0.01)
-    addModes(x, sr, r, [
-      { f: c.low, d: 0.03, a: 0.5 * lv, drop: 0.12 },
-      { f: c.low * 2.4, d: 0.02, a: 0.25 * lv },
-    ], a, 0.06)
-    addBurst(x, sr, r, { a: 0.9 * lv, d: 0.003, lp: 9000, hp: 500 }, a)
-  }
-}
-
-/** A latch catching (or letting go): a small, bright metal tic and its pawl settling. */
-function latchTic(x: Float32Array, sr: number, r: Rand, at: number, level: number) {
-  for (const [delay, k] of [
-    [0, 1],
-    [between(r, 2, 3.2), 0.4],
-  ] as const) {
-    const a = at + msAt(sr, delay)
-    addModes(x, sr, r, metalModes(r, 4, 3500, 8500, [0.004, 0.012], 0.35 * level * k), a, 0)
-    addModes(x, sr, r, [{ f: between(r, 1700, 2100), d: 0.01, a: 0.3 * level * k }], a, 0.05)
-    addBurst(x, sr, r, { a: 0.4 * level * k, d: 0.0015, hp: 3500 }, a)
-  }
-}
-
-/** A coil spring's ring after a jolt (a faint, warbling zing). */
-function springRing(x: Float32Array, sr: number, r: Rand, at: number, level: number, d = 0.18) {
+function chunk(x: Float32Array, sr: number, r: Rand, at: number, level: number, k = 1) {
   addModes(x, sr, r, [
-    { f: between(r, 2000, 2900), d, a: 0.06 * level },
-    { f: between(r, 3500, 4700), d: d * 0.7, a: 0.035 * level },
-  ], at, 0, 0.006)
+    { f: 105 * k, d: 0.12, a: 1 * level, drop: 0.25 },
+    { f: 235 * k, d: 0.07, a: 0.8 * level, drop: 0.12 },
+    // The middle carries the weight on a phone's small speaker.
+    { f: 480 * k, d: 0.05, a: 0.75 * level },
+    { f: 960 * k, d: 0.03, a: 0.5 * level },
+    { f: 1900 * k, d: 0.014, a: 0.2 * level },
+  ], at, DECK_VARY)
+  addBurst(x, sr, r, { a: 1.1 * level, d: 0.02, lp: 2400, hp: 60 }, at)
+  addModes(x, sr, r, [
+    { f: 1450, d: 0.02, a: 0.12 * level },
+    { f: 2350, d: 0.015, a: 0.09 * level },
+    { f: 3300, d: 0.01, a: 0.06 * level },
+  ], at, DECK_VARY)
+  const bounce = at + msAt(sr, 11)
+  addModes(x, sr, r, [
+    { f: 250 * k, d: 0.04, a: 0.35 * level },
+    { f: 520 * k, d: 0.03, a: 0.25 * level },
+  ], bounce, DECK_VARY)
+  addBurst(x, sr, r, { a: 0.35 * level, d: 0.008, lp: 2000 }, bounce)
 }
 
-/** A deck key pushed all the way down (`heavy`: Stop, the biggest key). */
+/** A key pushed all the way down: "ka-CHUNK". Stop (`heavy`), the biggest key, a little heavier. */
 export const deckPress: Voice<{ heavy?: boolean }> = (o, t, p) => {
   const sr = o.ctx.sampleRate
-  const r = o.rand
   const x = samples(o, 0.34)
-  // The finger on the key top.
-  addModes(x, sr, r, [
-    { f: 3200, d: 0.004, a: 0.12 },
-    { f: 5300, d: 0.003, a: 0.08 },
-  ], 0, 0.1)
-  addBurst(x, sr, r, { a: 0.15, d: 0.002, hp: 3000 })
-  // The lever scraping along the chassis on its way down.
-  const travel = between(r, 34, 46)
-  addScrape(x, sr, r, { at: msAt(sr, 3), dur: (travel - 4) / 1000, density: 900, a: 0.12, lp: 7000, hp: 1800, shape: (u) => 0.4 + 0.6 * u })
-  // Bottoming out on the latch.
-  const at = msAt(sr, travel)
-  clack(x, sr, r, at, { level: p.heavy ? 1.15 : 1, plastic: between(r, 1050, 1300), low: between(r, 180, 220) })
-  // The head plate and pinch roller shoved forward: a duller chunk, a rattle of metal.
-  const chunk = at + msAt(sr, between(r, 9, 16))
-  addModes(x, sr, r, [
-    { f: 300, d: 0.035, a: 0.55, drop: 0.1 },
-    { f: 690, d: 0.025, a: 0.4 },
-    { f: 1550, d: 0.015, a: 0.25 },
-  ], chunk, 0.08)
-  addBurst(x, sr, r, { a: 0.45, d: 0.006, lp: 3000, hp: 200 }, chunk)
-  for (const d of [6, 13]) addModes(x, sr, r, metalModes(r, 3, 3000, 7000, [0.005, 0.012], 0.12), chunk + msAt(sr, d + r() * 3), 0)
-  springRing(x, sr, r, at, 1)
-  playSamples(o, t, x, { gain: 0.2, drive: 1.6, verb: 0.04 })
+  ka(x, sr, o.rand, 0, 1)
+  chunk(x, sr, o.rand, msAt(sr, 38), p.heavy ? 1.15 : 1, p.heavy ? 0.92 : 1)
+  playSamples(o, t, x, { gain: 0.3, drive: 2.4, verb: 0.05 })
 }
 
-/** Let go, a key rises a hair and catches in its latch (Play, Pause, Stop). */
+/** Let go, a key settles into its latch (Play, Pause, Stop): a short, solid "tchk". */
 export const deckLatch: Voice = (o, t) => {
+  const sr = o.ctx.sampleRate
   const x = samples(o, 0.06)
-  latchTic(x, o.ctx.sampleRate, o.rand, 0, 1)
-  playSamples(o, t, x, { gain: 0.14, drive: 1.2 })
+  addModes(x, sr, o.rand, [
+    { f: 900, d: 0.02, a: 0.4 },
+    { f: 2100, d: 0.01, a: 0.25 },
+    { f: 330, d: 0.025, a: 0.3 },
+  ], 0, DECK_VARY)
+  addBurst(x, sr, o.rand, { a: 0.35, d: 0.003, lp: 4000 })
+  playSamples(o, t, x, { gain: 0.16, drive: 1.5 })
 }
 
-/** A latched key let out: the latch lets go, the key springs up against its stop, its spring rings. */
+/** A latched key let out: the latch lets go and the key is thrown up against its stop, a solid clunk. */
 export const deckRelease: Voice = (o, t) => {
   const sr = o.ctx.sampleRate
-  const r = o.rand
-  const x = samples(o, 0.3)
-  latchTic(x, sr, r, 0, 0.8)
-  const at = msAt(sr, between(r, 7, 11))
-  clack(x, sr, r, at, { level: 0.8, plastic: between(r, 1300, 1600), low: between(r, 240, 280), bright: 0.7 })
-  springRing(x, sr, r, at, 1.2, 0.22)
-  playSamples(o, t, x, { gain: 0.18, drive: 1.5, verb: 0.04 })
+  const x = samples(o, 0.25)
+  ka(x, sr, o.rand, 0, 0.5, 1.4)
+  const at = msAt(sr, 8)
+  addModes(x, sr, o.rand, [
+    { f: 180, d: 0.07, a: 0.8, drop: 0.15 },
+    { f: 380, d: 0.05, a: 0.6 },
+    { f: 760, d: 0.03, a: 0.45 },
+    { f: 1500, d: 0.018, a: 0.25 },
+  ], at, DECK_VARY)
+  addBurst(x, sr, o.rand, { a: 0.8, d: 0.012, lp: 3000 }, at)
+  playSamples(o, t, x, { gain: 0.26, drive: 2, verb: 0.04 })
 }
 
 /** The transport running up (`on`) or winding down: a quiet little motor's whirr. */
@@ -374,14 +353,14 @@ export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p
   const d = p.duration
   const at = (s: number) => Math.round(s * sr)
   const x = samples(o, d + 0.3)
-  // Eject.
-  latchTic(x, sr, r, 0, 0.9)
-  const open = msAt(sr, between(r, 14, 20))
-  clack(x, sr, r, open, { level: 1, plastic: between(r, 800, 950), low: between(r, 150, 175), bright: 0.8 })
+  // Eject: the catch lets go and the door's spring throws it open, twanging.
+  ka(x, sr, r, 0, 0.7, 1.2)
+  const open = msAt(sr, 18)
+  chunk(x, sr, r, open, 0.9, 1.15)
   addModes(x, sr, r, [
-    { f: between(r, 1700, 2100), d: 0.28, a: 0.07 },
-    { f: between(r, 3100, 3600), d: 0.2, a: 0.04 },
-  ], open, 0, 0.01)
+    { f: 1900, d: 0.28, a: 0.06 },
+    { f: 3300, d: 0.2, a: 0.035 },
+  ], open, DECK_VARY, 0.01)
   // The cassette popping up, then dragged out.
   cassetteRattle(x, sr, r, open + msAt(sr, 30), 5, 0.6)
   addScrape(x, sr, r, { at: at(0.22), dur: 0.3, density: 700, a: 0.08, lp: 6000, hp: 1200, shape: (u) => Math.sin(Math.PI * u) })
@@ -393,7 +372,7 @@ export const tapeSwap: Voice<{ incoming: boolean; duration: number }> = (o, t, p
     cassetteKnock(x, sr, r, land, 1)
     cassetteRattle(x, sr, r, land + msAt(sr, 8), 3, 0.4)
     // The door shut on it.
-    clack(x, sr, r, land + msAt(sr, between(r, 45, 60)), { level: 0.65, plastic: between(r, 900, 1000), low: between(r, 160, 180), bright: 0.5 })
+    chunk(x, sr, r, land + msAt(sr, 52), 0.6, 1.25)
   }
   playSamples(o, t, x, { gain: 0.2, drive: 1.5, verb: 0.05 })
 }

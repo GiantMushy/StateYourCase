@@ -381,15 +381,6 @@ export function addScrape(
   }
 }
 
-/** Random inharmonic resonances of a sheet-metal part: `count` modes between lo and hi (Hz). */
-export function metalModes(rand: Rand, count: number, lo: number, hi: number, d: readonly [number, number], a: number): Mode[] {
-  return Array.from({ length: count }, (_, i) => ({
-    f: lo * (hi / lo) ** rand(),
-    d: d[0] + (d[1] - d[0]) * rand(),
-    a: a * (1 - (0.6 * i) / count) * (0.5 + rand() * 0.5),
-  }))
-}
-
 /** A buffer `seconds` long to draw into, at `o`'s sample rate. */
 export function samples(o: Out, seconds: number) {
   return new Float32Array(Math.ceil(seconds * o.ctx.sampleRate))
