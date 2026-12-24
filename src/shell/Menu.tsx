@@ -18,7 +18,8 @@ import { TintButton } from '../ui/TintButton'
 import { Rulebook } from './Rulebook'
 
 const MENU_WIDTH = 717.07
-const SLIDE_SPEED = 5
+/** Most of the way in about 0.2 s, in step with the screen transitions (Unity: 5, about 0.46 s). */
+const SLIDE_SPEED = 12
 const BUTTON_SLIDE = 30
 const OPEN_DURATION = 0.5
 const CLOSE_DURATION = 0.3
@@ -302,10 +303,10 @@ export function Menu() {
     if (panelRef.current) panelRef.current.style.visibility = 'hidden'
   }, [])
 
-  // Slide finished closing (lerp settles after ~2.1s) → collapse every dropdown (CloseAllInstant).
+  // Slide finished closing (lerp settles after ~0.95s) → collapse every dropdown (CloseAllInstant).
   useEffect(() => {
     if (isOpen) return
-    const id = setTimeout(() => setDropdown(null), 2100)
+    const id = setTimeout(() => setDropdown(null), 1000)
     return () => clearTimeout(id)
   }, [isOpen])
 

@@ -41,7 +41,7 @@ export function Transition() {
           </div>
         </Rect>
         <Rect ref={caption} a={[0, 0.5, 1, 0.5]} pos={[0, -518]} size={[-200, 145.42]}>
-          <Text a={STRETCH} fontSize={90} color="#41414184">
+          <Text a={STRETCH} fontSize={90} color="#282828FF">
             {transition.text}
           </Text>
         </Rect>
