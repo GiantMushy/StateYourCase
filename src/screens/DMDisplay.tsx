@@ -29,7 +29,7 @@ import { NoCorruptionsCard, ObjectiveCard } from './dm/ObjectiveCard'
 import { ObjectiveTabs, type ObjectiveTab } from './dm/ObjectiveTabs'
 import { createClock, type TimerState } from './dm/timer'
 import { TapeRack } from './dm/TapeRack'
-import { useSettle } from './dm/useSettle'
+import { SLIDE_TRANSITION, useSliding } from './dm/useSliding'
 
 /** Tape swap (eject → pull out → slide in → drop), and the counter rewind over it. */
 const SWAP_DURATION = 0.9
@@ -84,9 +84,8 @@ const PANEL_SLACK = 50
 const NEXT_Y = -750
 const NEXT_H = 200
 
-/** Inspector objectivesSlideOffset / objectivesSlideSpeed. */
+/** Inspector objectivesSlideOffset. */
 const TRACK_OFFSET: Record<ObjectiveTab, number> = { Accusation: 1000, Active: 0, Inactive: -1000 }
-const TRACK_SPEED = 8
 
 /** Cards read Speech, then Betrayal, then Interruption (EnforceCardOrder). */
 const TYPE_ORDER: Partial<Record<CorruptionType, number>> = { Speech: 0, Betrayal: 1, Interruption: 2 }
@@ -111,7 +110,7 @@ export function DMDisplay() {
   const [debateDone] = useState(() => useGame.getState().debateDone)
   const [groupIndex, setGroupIndex] = useState(() => (debateDone ? groups.length : 0))
   const [tab, setTab] = useState<ObjectiveTab>('Active')
-  const trackX = useSettle(TRACK_OFFSET[tab], TRACK_SPEED)
+  const sliding = useSliding(tab)
 
   // ---------------------------------------------------------------- timer + group turns
 
@@ -307,7 +306,6 @@ export function DMDisplay() {
   // fits the tallest; switched to a shorter one while scrolled down, it keeps what's in view and
   // only gives up the part below the view.
   const bottomPad = Math.max(300, height / 2 + NEXT_Y + NEXT_H / 2 + 40)
-  const sliding = trackX !== TRACK_OFFSET[tab]
   const scrollRef = useRef<HTMLDivElement>(null)
   const objectivesRef = useRef<HTMLDivElement>(null)
   const [objectivesH, setObjectivesH] = useState(OBJECTIVES_H)
@@ -477,7 +475,7 @@ export function DMDisplay() {
             <Rect ref={objectivesRef} flow size={[OBJECTIVES_W, objectivesH]} style={{ overflow: 'clip' }}>
               <ObjectiveTabs a={[0, 1, 0, 1]} pos={[782, -118.21]} size={[865.48, 216.42]} selected={tab} onTabChange={setTab} />
               <Rect a={[0, 1, 0, 1]} pos={[782, -1119]} size={[981, 1700]}>
-                <Rect a={STRETCH} pos={[trackX, 0]}>
+                <Rect a={STRETCH} style={{ transform: `translateX(${TRACK_OFFSET[tab]}px)`, transition: SLIDE_TRANSITION }}>
                   <AccusationPanel a={[0, 1, 0, 1]} pos={[-535, -686]} size={[800, 1400]} data-panel="Accusation" />
                   <ObjectiveColumn x={465} entries={active} showEmptyCard data-panel="Active" />
                   <ObjectiveColumn x={1465} entries={inactive} data-panel="Inactive" />

@@ -18,7 +18,9 @@ The app is the reference. "Unity" notes say how the original build differed; don
 - The DM screen's Objectives area ends under the shown panel's cards, with room to clear Next
   (Unity: a fixed 1949 tall, a screen's height of empty scroll under a short list).
 - The selected Versus/Scenario tab is locked down: no hover/press effect.
-- AssignPositions swap buttons press down like the shuffle button (Unity had no transition).
+- AssignPositions swap buttons are raised keys: face, outline and icon sink together onto the lip,
+  inside a solid dark socket (Unity had no transition; sinking only the face let the light card show
+  through above it).
 - DM objective card names auto-shrink and stop short of the points badge (Unity let long names
   run underneath it).
 - DM voting metric labels keep their native aspect (Unity stretched them into fixed boxes).
@@ -58,6 +60,8 @@ The app is the reference. "Unity" notes say how the original build differed; don
   too wide for one line wraps onto two rather than shrinking), then lands: the name punches out,
   the screen shakes slightly and the bars shoot up (0.4 s; Unity grew them over 0.7 s with no
   callout). The caption under the key only names the winners (Unity named each phase there too).
+  "Tap to skip" stands where the round button goes, which only rises in once the scores are in, so an
+  early tap can't start the next round or wipe the final scores.
   A tap anywhere skips to the final scores (Unity: holding sped it up ×4). The e2e test taps to
   skip.
 - Assign Groups: after Shuffle / All Solo the player cards fly to their new places, one after
