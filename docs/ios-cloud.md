@@ -71,12 +71,14 @@ gh run watch
 one failed. Both workflows also take `-f xcode=26.1` to pick a specific installed Xcode.
 
 Build numbers must keep increasing for a given version: the default (`100 + run number`) stays
-above the hand-made builds (2 so far). The project's `CURRENT_PROJECT_VERSION` is not changed in
+above the hand-made builds (single digits so far). The project's `CURRENT_PROJECT_VERSION` is not changed in
 git; the number is passed to `xcodebuild` for that build only. After the upload Apple processes the
 build for a few minutes before it appears in TestFlight (and emails you).
 
 ## Still up to you
 
+- The smoke test has run here once (23 October 2026) and timed out on all four simulators; the script
+  has been reworked since, but not retried here. The TestFlight workflow has never been run.
 - Create the API key and secrets above, push the workflows, run the smoke test once and check that
   every model is in the artifact. (Model names follow Xcode's list; if the runner's Xcode lacks one,
   the run log says "No simulator, device type or runtime for …".)
@@ -84,4 +86,4 @@ build for a few minutes before it appears in TestFlight (and emails you).
   the development profile, register any iPhone under Devices in the developer portal; if it fails
   on certificates, check the API key has the Admin role (or add the optional `.p12` above).
 - Still play a round by hand: the smoke test only checks that every screen renders.
-- Local Macs can keep using `npm run ios:smoke` (all installed models) or pass model names / UDIDs.
+- Local Macs can keep using `npm run ios:smoke` (three simulators; `--all` for every installed model) or pass model names / UDIDs.

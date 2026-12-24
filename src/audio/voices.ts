@@ -192,7 +192,7 @@ export const tab: Voice = (o, t) => {
 // These play recordings of real decks (CC0, samples.ts): a cassette player's keys and a Tascam's
 // tape insert and eject. The synthesized versions below stand in until the recordings have loaded
 // (or if they can't be). They were matched to the same recordings (CC0 recordings from Freesound, measured: see the
-// Sound notes in CLAUDE.md). A deck key's "kshh-CHUNK" is not a tone but a crunch: a dense burst of
+// notes in .claude/rules/sound.md). A deck key's "kshh-CHUNK" is not a tone but a crunch: a dense burst of
 // broadband noise (its spectral centre near 5 kHz) colouring the deck's body resonances (~300-400 Hz,
 // ~650-900 Hz, ~1.3 kHz, ~2.4 kHz), and it comes as two impacts ~15 ms apart (the key bottoming out,
 // then the mechanism and latch), often after a short noisy lead-in as the key starts to move. Each

@@ -8,11 +8,11 @@ vote. This is the web (React + TypeScript) version of the original Unity build.
 npm install
 npm run dev      # http://localhost:5173
 npm test         # game-rule unit tests
-npm run test:e2e # full-round browser test (uses installed Chrome)
+npm run test:e2e # three-round browser test (installed Chrome, or the cloud machine's Chromium)
 ```
 
-See [CLAUDE.md](CLAUDE.md) for architecture, the Unity→React UI primitives, and how to use the
-Unity reference material in `reference/unity/`.
+See [CLAUDE.md](CLAUDE.md) for the architecture and working rules; the detailed notes (game rules,
+screen design, UI primitives, animation, sound, native apps) are in [.claude/rules/](.claude/rules/).
 
 ## Android app
 
@@ -55,7 +55,8 @@ Then `npx cap open ios` opens it in Xcode; pick a simulator or a connected iPhon
    contracts", the account holder has to accept the latest agreement in App Store Connect
    (Business, or the banner on the home page) first.
 4. Set the build number: **App** target → **General** → **Identity** → **Build**
-   (`CURRENT_PROJECT_VERSION`): one higher than the last upload (2.0 builds 1–3 are taken).
+   (`CURRENT_PROJECT_VERSION`): one higher than the last upload (the committed number is
+   the last one uploaded).
    **Version** (`MARKETING_VERSION`) is 2.0, above the Unity build's 1.60; raise it only for a new
    release (then the build number can start again at 1).
 5. Set the run destination to **Any iOS Device (arm64)** and choose **Product → Archive**.
