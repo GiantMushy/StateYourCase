@@ -121,12 +121,16 @@ const SWAP_SOUND = { press: () => sfx.tick(), click: sfx.sideSwap }
 function SwapButton({ onClick }: { onClick: () => void }) {
   const { visual, handlers } = useButton({ onClick, sound: SWAP_SOUND })
   const down = visual === 'pressed'
-  const anim: CSSProperties = { transition: 'all 0.1s linear' }
+  // The face squashes down onto its bottom edge and the icon rides with it: transforms, not sizes.
+  const face: CSSProperties = { transformOrigin: 'bottom', transform: `scaleY(${down ? 1 - 13.285 / NAME_ROW_H : 1})`, transition: 'transform 0.1s linear' }
+  const icon: CSSProperties = { position: 'absolute', inset: 0, transform: `translateY(${down ? 6.642 : 0}px)`, transition: 'transform 0.1s linear' }
   return (
     <Rect a={[1, 0, 1, 1]} pos={[-70.95, 0]} size={[141.91, 0]} {...handlers} style={{ cursor: 'pointer' }}>
-      <Img a={STRETCH} pos={down ? [0, -6.642] : [0, 0]} size={down ? [0, -13.285] : [0, 0]} sprite="Rectangle 96" color="#424242FF" sliced spritePpu={180} style={anim} />
+      <Img a={STRETCH} sprite="Rectangle 96" color="#424242FF" sliced spritePpu={180} style={face} />
       <Img a={STRETCH} sprite={down ? 'Rectangle 97' : 'Rectangle 122'} color="#282828FF" sliced spritePpu={180} />
-      <Img pos={down ? [0, -6.642] : [0, 0]} size={[125, 101]} scale={0.6} sprite="swap_icon" style={anim} />
+      <div style={icon}>
+        <Img size={[125, 101]} scale={0.6} sprite="swap_icon" />
+      </div>
     </Rect>
   )
 }

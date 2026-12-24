@@ -103,6 +103,7 @@ const CODE_STRINGS = {
   Score_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Score_penalties: { en: 'Penalties', is: 'Refsistig' },
   /** The key under the scoreboard's header (not in Unity): what the green and red bars are. */
+  Score_skip: { en: 'Tap to skip', is: 'Smelltu til að sleppa' },
   Score_key_votes: { en: 'Votes', is: 'Atkvæði' },
   Score_key_corruptions: { en: 'Corruptions', is: 'Spillingar' },
   Score_wins: { en: '{0} Wins!', is: '{0} vinnur!' },

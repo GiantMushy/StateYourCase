@@ -81,6 +81,13 @@ const CALLOUT_OUT: Keyframe[] = [
   { opacity: 1, scale: '1', easing: 'cubic-bezier(0.3, 0, 0.8, 0.6)' },
   { opacity: 0, scale: '1.35' },
 ]
+/** The button rises into the hint's place once the scores are in (as popups do). */
+const popIn = (el: HTMLElement | null) => {
+  el?.animate(
+    reducedMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'translateY(90px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: 260, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' },
+  )
+}
 /** Screen shake: a damped wobble, at most 14 units (a few pixels on a phone) and 0.5°. */
 const SHAKE: Keyframe[] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => {
   const d = Math.pow(0.62, k) * (k === 0 || k === 8 ? 0 : 1)
@@ -264,6 +271,9 @@ export function Scoreboard() {
   // Everyone tied for first: the crowned leaders, and the winners once the game is over.
   const [leaders, setLeaders] = useState<number[]>([])
   const [winners, setWinners] = useState<number[]>([])
+  // The scores are all in. Until then a hint stands where the button will be, so a tap meant to
+  // skip can't also start the next round (or a new game, before the winner was shown).
+  const [revealed, setRevealed] = useState(false)
   const t = useT()
   const lang = useLang()
   // The animation reads the current language as each phase starts.
@@ -404,6 +414,7 @@ export function Scoreboard() {
     ).then(() => {
       if (ctrl.signal.aborted) return
       running = false
+      setRevealed(true)
       // The leaders are crowned every round; the victory treatment only once the game is over.
       const leads = leadingRows(rows)
       setLeaders(leads)
@@ -525,13 +536,22 @@ export function Scoreboard() {
           ))}
         </Rect>
 
-        <Button3D
-          pos={[0, -750]}
-          size={[750, 200]}
-          label={t(gameOver ? 'New_game' : 'Next_round')}
-          text={{ margin: [50.093, 0, 46.515, 0] }}
-          onClick={onRoundButton}
-        />
+        {revealed ? (
+          <div ref={popIn} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+            <Button3D
+              pos={[0, -750]}
+              size={[750, 200]}
+              label={t(gameOver ? 'New_game' : 'Next_round')}
+              text={{ margin: [50.093, 0, 46.515, 0] }}
+              onClick={onRoundButton}
+              style={{ pointerEvents: 'auto' }}
+            />
+          </div>
+        ) : (
+          <Text pos={[0, -750]} size={[750, 100]} fontSize={64} color="#282828FF">
+            {t('Score_skip')}
+          </Text>
+        )}
 
         {/* The phase being added, big in the middle of the screen (hidden between phases). */}
         <Rect ref={calloutEl} pos={[0, 120]} size={[979, 320]} style={{ opacity: 0, pointerEvents: 'none' }}>

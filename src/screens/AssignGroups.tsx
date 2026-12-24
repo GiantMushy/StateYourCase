@@ -158,7 +158,8 @@ export function AssignGroups() {
   return (
     <Screen>
       <div ref={root} style={{ position: 'absolute', inset: 0 }}>
-        <div className="scroll-y" style={{ position: 'absolute', inset: 0 }}>
+        {/* Isolated: flying cards are raised over the group boxes, but stay under the Start button. */}
+        <div className="scroll-y" style={{ position: 'absolute', inset: 0, isolation: 'isolate' }}>
           {/* Content: VerticalLayoutGroup pad top 300 / bottom 500, spacing 70, UpperCenter */}
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '300px 0 500px', gap: 70 }}>
             <Rect flow size={[900, 200]}>
