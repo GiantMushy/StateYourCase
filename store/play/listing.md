@@ -95,8 +95,8 @@ don't copy the wrapped versions below. They're here to read and proofread.
 
 ## App content (Policy and programs → App content)
 
-Checked against the code: the app makes no network requests, stores nothing (no `localStorage`, no
-files), has no analytics, ads, accounts or purchases, and only asks for the `INTERNET` permission
+Checked against the code: the app makes no network requests, keeps only the game settings on the
+device (`localStorage`; no names, no scores), has no analytics, ads, accounts or purchases, and only asks for the `INTERNET` permission
 (Capacitor's default). The menu's two links open in the phone's browser.
 
 | Declaration | Answer |
