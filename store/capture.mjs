@@ -7,6 +7,7 @@
 //
 // Play wants phone screenshots no taller than 2:1 and JPEG/24-bit PNG (no alpha): 360×720 CSS px at
 // 3× gives 1080×2160. The feature graphic is store/feature-graphic.html at 1024×500.
+import { existsSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173'
@@ -21,6 +22,16 @@ const holdCard = async (page) => {
   await page.mouse.down()
 }
 
+/** Five players: with a full list the instructions run under the menu tab on narrow screens. */
+const fewerNames = (page) =>
+  page.evaluate(() => {
+    const { game, removePlayer } = window.__game.getState()
+    for (const id of Object.keys(game.players).map(Number).slice(5)) removePlayer(id)
+  })
+
+/** Lets the score reveal play out, up to the leader's crown. */
+const waitForScores = (page) => page.waitForTimeout(12_000)
+
 const SHOTS = [
   ['debate', '/?screen=DMDisplay'],
   ['topic', '/?screen=TopicSelection'],
@@ -30,15 +41,18 @@ const SHOTS = [
   ['positions', '/?screen=AssignPositions'],
   ['judging', '/?screen=MetricSelection'],
   ['voting', '/?screen=Voting&groups=4'],
-  ['scoreboard', '/?screen=Scoreboard&round=2'],
-  ['names', '/?screen=StartLocalGame'],
+  ['scoreboard', '/?screen=Scoreboard&round=2', waitForScores],
+  ['names', '/?screen=StartLocalGame', fewerNames],
   ['packs', '/?screen=PackSelection'],
   ['title', '/'],
 ]
 /** The listing's order (Play shows the first few in search results). */
 const PICKED = ['debate', 'secret-objective', 'pass-the-phone', 'topic', 'names', 'scoreboard']
 
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch(
+  // Claude's cloud machines have no Chrome, only this Chromium (as in playwright.config.ts).
+  existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : { channel: 'chrome' },
+)
 const page = await browser.newPage({ viewport: { width: 360, height: 720 }, deviceScaleFactor: 3, hasTouch: true })
 const shots = all ? SHOTS : PICKED.map((name) => SHOTS.find((s) => s[0] === name))
 for (const [i, [name, path, prep]] of shots.entries()) {

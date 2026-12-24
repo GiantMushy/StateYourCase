@@ -2,7 +2,7 @@
 
 The Android app is the Capacitor project in `android/` (app id `com.angrypuffingames.stateyourcase`,
 the same id as the Unity build, so it updates the existing Play listing). `versionName` is `2.0`;
-`versionCode`, `minSdk` 24, `compileSdk`/`targetSdk` 36 live in `android/app/build.gradle` and
+`versionCode` (2 went to closed testing in October 2026, 3 is the next upload), `minSdk` 24, `compileSdk`/`targetSdk` 36 live in `android/app/build.gradle` and
 `android/variables.gradle`.
 
 ## Toolchain on this Windows PC
