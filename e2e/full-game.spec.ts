@@ -30,6 +30,12 @@ const waitScreen = async (page: Page, name: string) => {
   await still(page)
 }
 
+/** Waits for a tap to have left `name`, however slow the machine, and gives the screen it led to. */
+const leave = async (page: Page, name: string) => {
+  await expect.poll(() => screen(page), { timeout: 15_000 }).not.toBe(name)
+  return screen(page)
+}
+
 /** Text has pointer-events: none (like TMP), so tap the centre of its box — the button underneath gets it. */
 async function tap(page: Page, text: string | RegExp, which: 'first' | 'last' = 'last') {
   await still(page)
@@ -57,7 +63,7 @@ async function playRound(page: Page) {
   for (;;) {
     await waitScreen(page, 'PlayerMutex')
     await tap(page, /^I am /)
-    if ((await screen(page)) !== 'CorruptionDisplay') break
+    if ((await leave(page, 'PlayerMutex')) !== 'CorruptionDisplay') break
     await still(page)
     const box = (await page.getByText(/Hold or tap/).boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -79,7 +85,11 @@ async function playRound(page: Page) {
   }
   await tap(page, 'Next')
   // Every completed corruption marked? Then the objections, with nobody objecting.
-  if (await page.getByText(/corruption that was completed/).isVisible()) await tap(page, 'Yes', 'first')
+  const marked = page.getByText(/corruption that was completed/)
+  await expect
+    .poll(async () => (await marked.isVisible()) || (await screen(page)) === 'Accusations', { timeout: 15_000 })
+    .toBe(true)
+  if (await marked.isVisible()) await tap(page, 'Yes', 'first')
   await waitScreen(page, 'Accusations')
   await tap(page, 'Next')
 
@@ -115,6 +125,7 @@ test('three full rounds of a local game', async ({ page }) => {
   await tap(page, 'Next')
   await waitScreen(page, 'AssignGroups')
   await tap(page, 'Start')
+  await leave(page, 'AssignGroups')
 
   for (let round = 1; round <= 3; round++) {
     expect((await state(page)).round).toBe(round)
